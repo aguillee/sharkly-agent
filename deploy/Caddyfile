@@ -1,0 +1,8 @@
+# Caddy gets and renews the HTTPS certificate by itself.
+sharkly.example.com {
+	encode gzip
+	reverse_proxy 127.0.0.1:3000 {
+		# Live updates must reach the browser at once.
+		flush_interval -1
+	}
+}

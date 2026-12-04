@@ -1,0 +1,22 @@
+[Unit]
+Description=Sharkly v2 agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=sharkly
+WorkingDirectory=/opt/sharkly
+ExecStart=/usr/bin/node agent/index.js
+Restart=always
+RestartSec=5
+# The agent finishes what is in progress before it exits.
+TimeoutStopSec=40
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/sharkly/data
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily copy of the Sharkly database
+
+[Service]
+Type=oneshot
+User=sharkly
+WorkingDirectory=/opt/sharkly
+ExecStart=/usr/bin/node scripts/backup.js
+UMask=0077
