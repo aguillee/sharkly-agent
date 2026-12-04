@@ -6,6 +6,7 @@ import { createAudit } from '../audit.js';
 import { newKey, sha256, wrapKey } from '../crypto.js';
 import { createAuth } from '../auth.js';
 import { openDb } from '../db.js';
+import { createWatch } from '../watch.js';
 
 async function setup(t, extra = {}) {
   const db = openDb(':memory:');
@@ -19,7 +20,9 @@ async function setup(t, extra = {}) {
   const spec = { token: '0.0.7', collection: 'Pins', maxPriceTinybar: 9e9, quantity: 1, traits: [], expiresAt: Date.now() + 1e9 };
   const mirror = { getAllowance: async () => ({ remaining: 2e10, balance: 1e10, usable: 1e10 }) };
   const audit = createAudit({ db, config, bus });
+  const watch = createWatch({ db, market: {}, bus, config });
   const app = createApp({
+    watch,
     showcase: async () => [{ token: '0.0.7', name: 'Pins', image: 'ipfs://x', floor: 9 }],
     db, bus, config, mirror, audit,
     auth: createAuth({ db, mirror, config }),
@@ -41,7 +44,7 @@ async function setup(t, extra = {}) {
       return { status: res.status, body: await res.json() };
     };
   };
-  return { db, scans, session, port: server.address().port };
+  return { db, watch, scans, session, port: server.address().port };
 }
 
 const say = (text) => ({ conversation: [{ role: 'user', text }] });
@@ -51,7 +54,7 @@ test('without a session there is only login and public settings', async (t) => {
   const get = (path) => fetch(`http://localhost:${port}/api${path}`).then((r) => r.status);
   assert.equal(await get('/config'), 200);
   assert.equal(await get('/showcase'), 200);
-  for (const path of ['/me', '/orders', '/orders/x', '/live', '/audit/key', '/audit/verify']) assert.equal(await get(path), 401, path);
+  for (const path of ['/me', '/orders', '/orders/x', '/live', '/watch', '/audit/key', '/audit/verify']) assert.equal(await get(path), 401, path);
 });
 
 test('while sign-in is closed nobody gets in, not even with an old session', async (t) => {
@@ -91,6 +94,32 @@ test('nothing runs until the user confirms, and only once', async (t) => {
   const detail = (await call(`/orders/${draft.id}`)).body;
   assert.equal(detail.events[0].type, 'rule_confirmed');
   assert.equal(detail.order.spec.maxPriceHbar, 90);
+});
+
+test('the person can change who decides before confirming, within reason', async (t) => {
+  const { db, session } = await setup(t);
+  const call = session('0.0.42');
+  const draft = (await call('/orders/interpret', say('x'))).body.order;
+  assert.equal(draft.canBuyDirectly, true);
+  assert.equal((await call(`/orders/${draft.id}/confirm`, { mode: 'whatever' })).status, 400);
+  assert.equal((await call(`/orders/${draft.id}/confirm`, { mode: 'direct' })).body.order.spec.mode, 'direct');
+  const other = (await call('/orders/interpret', say('x'))).body.order;
+  db.run(`UPDATE orders SET spec_json = json_set(spec_json, '$.preferences', 'a pretty one') WHERE id = ?`, other.id);
+  assert.equal((await call(`/orders/${other.id}/confirm`, { mode: 'direct' })).status, 409);
+  assert.equal((await call(`/orders/${other.id}/confirm`, { mode: 'study' })).body.order.spec.mode, 'study');
+});
+
+test('every look at the market is counted, also when nobody is connected', async (t) => {
+  const { watch, session } = await setup(t);
+  await watch.checked([]);
+  await watch.checked([{ type: 'listed', token: '0.0.7', serial: 3, name: 'Pin #3', priceTinybar: 5e8, at: 1_800_000_000 }]);
+  const { hours, sinceVisit, recent, everyMs } = (await session('0.0.42')('/watch')).body;
+  assert.equal(hours.length, 24);
+  assert.deepEqual([hours.at(-1).checks, hours.at(-1).events], [2, 1]);
+  assert.deepEqual(sinceVisit, { checks: 2, events: 1 });
+  assert.equal(recent[0].priceHbar, 5);
+  assert.equal(everyMs, 15_000);
+  assert.equal(watch.eventsIn('0.0.7', Date.now()), 1);
 });
 
 test('a wallet cannot see or touch the orders of another one', async (t) => {

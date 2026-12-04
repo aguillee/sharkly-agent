@@ -8,12 +8,13 @@ import express from 'express';
 import { AuthError } from './auth.js';
 import { readEnvelopes } from './audit.js';
 import { tinybarToHbar } from './hbar.js';
-import { RuleError } from './rules.js';
+import { canBuyDirectly, RuleError } from './rules.js';
 
 const COOKIE = 'sharkly_session';
 const WEB_DIST = fileURLToPath(new URL('../web/dist', import.meta.url));
 const LIVE_STATES = `('active','paused')`;
 
+const MAX_TURNS = 41;
 const MAX_PHOTOS = 4;
 const MAX_PHOTO_CHARS = 1_400_000;
 
@@ -48,7 +49,7 @@ function limiter(max, windowMs) {
   };
 }
 
-export function createApp({ showcase, db, auth, rules, engine, audit, mirror, config, bus, now = Date.now }) {
+export function createApp({ showcase, db, auth, rules, engine, watch, audit, mirror, config, bus, now = Date.now }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
@@ -86,7 +87,7 @@ export function createApp({ showcase, db, auth, rules, engine, audit, mirror, co
   });
 
   const limitLogin = limiter(20, 60_000);
-  const limitRules = limiter(25, 86_400_000);
+  const limitRules = limiter(80, 86_400_000);
   const limitRulesTotal = limiter(400, 86_400_000);
   const limitVerify = limiter(10, 60_000);
 
@@ -111,7 +112,7 @@ export function createApp({ showcase, db, auth, rules, engine, audit, mirror, co
 
   const viewOrder = (o) => {
     const stats = db.get(
-      `SELECT (SELECT COUNT(*) FROM studies WHERE order_id = ?1 AND status = 'done') studied,
+      `SELECT (SELECT COUNT(*) FROM studies WHERE order_id = ?1 AND status = 'done' AND verdict != 'match') studied,
               (SELECT COUNT(*) FROM purchases WHERE order_id = ?1 AND state = 'delivered') bought,
               (SELECT COALESCE(SUM(price_tb), 0) FROM purchases WHERE order_id = ?1 AND state = 'delivered') spent`,
       o.id,
@@ -123,8 +124,11 @@ export function createApp({ showcase, db, auth, rules, engine, audit, mirror, co
       waitingFor: o.status === 'active' ? o.status_note : null,
       rule: o.rule_text,
       spec: { ...spec, maxPriceHbar: tinybarToHbar(maxPriceTinybar) },
+      canBuyDirectly: canBuyDirectly(spec),
       createdAt: o.created_at,
       confirmedAt: o.confirmed_at,
+      scannedAt: o.scanned > 1 ? o.scanned : null,
+      movements: o.confirmed_at ? watch.eventsIn(o.token, o.confirmed_at) : 0,
       studied: stats.studied,
       bought: stats.bought,
       spentHbar: tinybarToHbar(stats.spent),
@@ -236,12 +240,39 @@ export function createApp({ showcase, db, auth, rules, engine, audit, mirror, co
       allowance,
       lastVisit: {
         at: since,
-        studied: count(`SELECT COUNT(*) n FROM studies WHERE account_id = ? AND created_at > ? AND status = 'done'`),
+        studied: count(`SELECT COUNT(*) n FROM studies WHERE account_id = ? AND created_at > ? AND status = 'done' AND verdict != 'match'`),
         bought: count(`SELECT COUNT(*) n FROM purchases WHERE account_id = ? AND updated_at > ? AND state = 'delivered'`),
         refunded: count(`SELECT COUNT(*) n FROM purchases WHERE account_id = ? AND updated_at > ? AND state = 'refunded'`),
       },
     });
   });
+
+  /** What the agent has been looking at, now and while nobody was. */
+  api.get('/watch', (req, res) => res.json(watch.view({ since: getUser(req.accountId).prev_seen_at })));
+
+  /** What the chat can tell a person about their own orders. */
+  async function activityOf(accountId) {
+    const user = getUser(accountId);
+    const { recent, ...looking } = watch.view({ since: now() - 86_400_000 });
+    const orders = db.all(`SELECT * FROM orders WHERE account_id = ? AND status != 'draft' ORDER BY created_at DESC LIMIT 10`, accountId);
+    const allowance = await mirror.getAllowance(accountId, config.agentAccountId).catch(() => null);
+    return {
+      watching: { stoppedByUser: Boolean(user.stopped), secondsSinceLastLook: looking.lastAt && Math.round((now() - looking.lastAt) / 1000), lastHours: looking.hours.filter((h) => h.checks).slice(-6) },
+      simulation: config.dryRun,
+      leftToSpendHbar: allowance && tinybarToHbar(allowance.usable),
+      orders: orders.map(viewOrder).map(({ spec, ...o }) => ({
+        rule: o.rule, status: o.status, waitingFor: o.waitingFor, collection: spec.collection, token: spec.token, mode: spec.mode, maxPriceHbar: spec.maxPriceHbar,
+        quantity: spec.quantity, bought: o.bought, studied: o.studied, movementsInCollection: o.movements,
+      })),
+      latest: db
+        .all(`SELECT * FROM events WHERE account_id = ? AND type IN ('study', 'match', 'listing_discarded', 'nft_delivered', 'refunded') ORDER BY id DESC LIMIT 12`, accountId)
+        .map(viewEvent)
+        .map(({ type, at, data: d }) => ({
+          type, at: new Date(at).toISOString(), serial: d.serial, name: d.name, priceHbar: d.priceHbar, reason: d.reason ?? d.decision?.reason, headline: d.headline,
+          valueLowHbar: d.valueLowHbar, valueHighHbar: d.valueHighHbar, confidencePercent: d.confidencePercent,
+        })),
+    };
+  }
 
   api.get('/orders', (req, res) => {
     const orders = db.all(`SELECT * FROM orders WHERE account_id = ? AND status != 'draft' ORDER BY created_at DESC LIMIT 100`, req.accountId);
@@ -254,17 +285,19 @@ export function createApp({ showcase, db, auth, rules, engine, audit, mirror, co
     const valid =
       Array.isArray(conversation) &&
       conversation.length % 2 === 1 &&
-      conversation.length <= 15 &&
+      conversation.length <= MAX_TURNS &&
       conversation.every(
-        (m, i) => m?.role === (i % 2 ? 'assistant' : 'user') && typeof m.text === 'string' && m.text.length <= 1000 && validPhotos(m) && (m.text.trim() || m.images?.length),
+        (m, i) => m?.role === (i % 2 ? 'assistant' : 'user') && typeof m.text === 'string' && m.text.length <= (i % 2 ? 8000 : 1000) && validPhotos(m) && (m.text.trim() || m.images?.length),
       ) &&
       conversation.flatMap((m) => m.images ?? []).length <= MAX_PHOTOS;
-    if (!valid) throw new HttpError(400, `Write what you want to buy, in up to 1,000 characters and ${MAX_PHOTOS} photos.`);
+    if (conversation?.length > MAX_TURNS) throw new HttpError(400, 'This conversation is too long. Start a new one.');
+    if (!valid) throw new HttpError(400, `Write your message, in up to 1,000 characters and ${MAX_PHOTOS} photos.`);
     limitRules(req.accountId);
     limitRulesTotal('all');
 
     const result = await rules.interpret(conversation, {
       onStep: (step) => bus.emit('reading', { accountId: req.accountId, ...step }),
+      activity: () => activityOf(req.accountId),
     });
     if (result.status !== 'ready') return res.json(result);
     const id = randomUUID();
@@ -273,7 +306,8 @@ export function createApp({ showcase, db, auth, rules, engine, audit, mirror, co
       id,
       account_id: req.accountId,
       status: 'draft',
-      rule_text: conversation.filter((m) => m.role === 'user').map((m) => m.text.trim() || '(photo)').join('\n'),
+      // After a talk about other things, the order in one sentence is clearer than every message.
+      rule_text: (conversation.length > 1 && result.rule) || conversation.filter((m) => m.role === 'user').map((m) => m.text.trim() || '(photo)').join('\n'),
       spec_json: JSON.stringify(result.spec),
       token: result.spec.token,
       created_at: now(),
@@ -282,10 +316,14 @@ export function createApp({ showcase, db, auth, rules, engine, audit, mirror, co
     res.json({ status: 'ready', message: result.message, photos: result.photos, steps: result.steps, reasoning: result.reasoning, order: viewOrder(db.get('SELECT * FROM orders WHERE id = ?', id)) });
   });
 
-  /** The confirmation. With `replaces`, it also ends the order being changed. */
+  /** The confirmation. `mode` changes who decides, and `replaces` ends the order being changed. */
   api.post('/orders/:id/confirm', (req, res) => {
     const order = ownOrder(req);
     if (order.status !== 'draft') throw new HttpError(409, 'This order was already confirmed.');
+    const spec = JSON.parse(order.spec_json);
+    const mode = req.body?.mode ?? spec.mode ?? 'study';
+    if (!['direct', 'study'].includes(mode)) throw new HttpError(400, 'Choose how to buy.');
+    if (mode === 'direct' && !canBuyDirectly(spec)) throw new HttpError(409, 'This order has something only a study can judge.');
     const replaced = req.body?.replaces
       ? db.get(`SELECT * FROM orders WHERE id = ? AND account_id = ? AND status IN ${LIVE_STATES}`, String(req.body.replaces), req.accountId)
       : null;
@@ -295,7 +333,7 @@ export function createApp({ showcase, db, auth, rules, engine, audit, mirror, co
       if (n >= config.limits.activeOrdersPerUser) {
         throw new HttpError(409, `You can have ${config.limits.activeOrdersPerUser} open orders. Cancel one first.`);
       }
-      db.run(`UPDATE orders SET status = 'active', confirmed_at = ? WHERE id = ?`, now(), order.id);
+      db.run(`UPDATE orders SET status = 'active', confirmed_at = ?, spec_json = ? WHERE id = ?`, now(), JSON.stringify({ ...spec, mode }), order.id);
     });
     if (replaced) record(replaced, 'order_cancelled', { replacedBy: order.id });
     const view = viewOrder(ownOrder(req));
@@ -387,13 +425,13 @@ export function createApp({ showcase, db, auth, rules, engine, audit, mirror, co
     };
     const handlers = { live: send('live'), event: send('event'), published: send('published'), reading: send('reading') };
     for (const [name, handler] of Object.entries(handlers)) bus.on(name, handler);
-    const checked = ({ at }) => res.write(`event: checked\ndata: {"at":${at}}\n\n`);
-    if (engine.status.lastPollAt) checked({ at: engine.status.lastPollAt });
-    bus.on('checked', checked);
+    // The market is public, so this goes to everybody.
+    const open = (name) => (data) => res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+    Object.assign(handlers, { checking: open('checking'), checked: open('checked') });
+    for (const name of ['checking', 'checked']) bus.on(name, handlers[name]);
     const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
     req.on('close', () => {
       clearInterval(ping);
-      bus.off('checked', checked);
       for (const [name, handler] of Object.entries(handlers)) bus.off(name, handler);
     });
   });
