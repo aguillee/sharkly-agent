@@ -62,6 +62,19 @@ test('while sign-in is closed nobody gets in, not even with an old session', asy
   assert.equal(res.status, 403);
 });
 
+test('photos are accepted in the chat, within limits', async (t) => {
+  const { session } = await setup(t);
+  const call = session('0.0.42');
+  const send = (images, text = '') => call('/orders/interpret', { conversation: [{ role: 'user', text, images }] }).then((r) => r.status);
+  const photo = { type: 'image/jpeg', data: 'A'.repeat(800_000) };
+  assert.equal(await send([photo]), 200);
+  assert.equal(await send([]), 400);
+  assert.equal(await send([{ ...photo, type: 'image/svg+xml' }]), 400);
+  assert.equal(await send([{ ...photo, data: 'https://example.com' }]), 400);
+  assert.equal(await send([{ ...photo, data: 'A'.repeat(1_400_001) }]), 400);
+  assert.equal(await send(Array(5).fill({ ...photo, data: 'AAAA' })), 400);
+});
+
 test('nothing runs until the user confirms, and only once', async (t) => {
   const { scans, session } = await setup(t);
   const call = session('0.0.42');

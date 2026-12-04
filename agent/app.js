@@ -14,6 +14,21 @@ const COOKIE = 'sharkly_session';
 const WEB_DIST = fileURLToPath(new URL('../web/dist', import.meta.url));
 const LIVE_STATES = `('active','paused')`;
 
+const MAX_PHOTOS = 4;
+const MAX_PHOTO_CHARS = 1_400_000;
+
+const validPhotos = ({ role, images }) =>
+  images === undefined ||
+  (role === 'user' &&
+    Array.isArray(images) &&
+    images.every(
+      (p) =>
+        ['image/jpeg', 'image/png', 'image/webp'].includes(p?.type) &&
+        typeof p.data === 'string' &&
+        p.data.length <= MAX_PHOTO_CHARS &&
+        /^[A-Za-z0-9+/]+={0,2}$/.test(p.data),
+    ));
+
 class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -58,7 +73,9 @@ export function createApp({ db, auth, rules, engine, audit, mirror, config, bus,
   });
 
   const api = express.Router();
-  api.use(express.json({ limit: '64kb' }));
+  const smallJson = express.json({ limit: '64kb' });
+  // Photos make this one bigger, so it is only read after checking the session.
+  api.use((req, res, next) => (req.path === '/orders/interpret' ? next() : smallJson(req, res, next)));
   api.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     // Besides SameSite cookies: a page from another origin cannot send these.
@@ -227,16 +244,17 @@ export function createApp({ db, auth, rules, engine, audit, mirror, config, bus,
   });
 
   /** Reads a rule, or the answer to a question about it. "ready" saves a draft. */
-  api.post('/orders/interpret', async (req, res) => {
+  api.post('/orders/interpret', express.json({ limit: '6mb' }), async (req, res) => {
     const { conversation } = req.body ?? {};
     const valid =
       Array.isArray(conversation) &&
       conversation.length % 2 === 1 &&
       conversation.length <= 15 &&
       conversation.every(
-        (m, i) => m?.role === (i % 2 ? 'assistant' : 'user') && typeof m.text === 'string' && m.text.trim() && m.text.length <= 1000,
-      );
-    if (!valid) throw new HttpError(400, 'Write what you want to buy, in up to 1,000 characters.');
+        (m, i) => m?.role === (i % 2 ? 'assistant' : 'user') && typeof m.text === 'string' && m.text.length <= 1000 && validPhotos(m) && (m.text.trim() || m.images?.length),
+      ) &&
+      conversation.flatMap((m) => m.images ?? []).length <= MAX_PHOTOS;
+    if (!valid) throw new HttpError(400, `Write what you want to buy, in up to 1,000 characters and ${MAX_PHOTOS} photos.`);
     limitRules(req.accountId);
     limitRulesTotal('all');
 
@@ -248,13 +266,13 @@ export function createApp({ db, auth, rules, engine, audit, mirror, config, bus,
       id,
       account_id: req.accountId,
       status: 'draft',
-      rule_text: conversation.filter((m) => m.role === 'user').map((m) => m.text.trim()).join('\n'),
+      rule_text: conversation.filter((m) => m.role === 'user').map((m) => m.text.trim() || '(photo)').join('\n'),
       spec_json: JSON.stringify(result.spec),
       token: result.spec.token,
       created_at: now(),
       expires_at: result.spec.expiresAt,
     });
-    res.json({ status: 'ready', message: result.message, order: viewOrder(db.get('SELECT * FROM orders WHERE id = ?', id)) });
+    res.json({ status: 'ready', message: result.message, photos: result.photos, order: viewOrder(db.get('SELECT * FROM orders WHERE id = ?', id)) });
   });
 
   /** The confirmation. With `replaces`, it also ends the order being changed. */

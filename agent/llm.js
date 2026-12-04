@@ -10,6 +10,7 @@ export class LlmError extends Error {}
 export function createLlm({ apiKey, model, client = new Anthropic({ apiKey }) }) {
   /**
    * @param tools   { name: { description, input (zod object), run(input) } }
+   *                A tool can return { blocks } to answer with images.
    * @param output  zod schema of the final answer
    * @param onCall  called after every tool call with { tool, input, result, error }
    */
@@ -61,7 +62,7 @@ export function createLlm({ apiKey, model, client = new Anthropic({ apiKey }) })
             if (!input.success) throw new Error(`Invalid input: ${input.error.issues[0].message}`);
             const result = await tool.run(input.data);
             onCall({ tool: call.name, input: input.data, result });
-            return { type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(result) };
+            return { type: 'tool_result', tool_use_id: call.id, content: result?.blocks ?? JSON.stringify(result) };
           } catch (err) {
             onCall({ tool: call.name, input: call.input, error: err.message });
             return { type: 'tool_result', tool_use_id: call.id, content: err.message, is_error: true };

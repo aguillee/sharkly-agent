@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRules } from '../rules.js';
 import { quickReject, traitReject } from '../filter.js';
+import { findTraits, similarTraits } from '../traits.js';
+import { loadImage } from '../images.js';
 import { createLlm, LlmError } from '../llm.js';
 import { z } from 'zod';
 import { hbarToTinybar } from '../hbar.js';
@@ -44,9 +46,74 @@ test('server limits win over whatever the model answers', async () => {
 
 test('traits must exist and are stored with their exact spelling', async () => {
   const spec = await build().validate({ ...order, traits: [{ type: 'edition', values: ['gold'] }] });
-  assert.deepEqual(spec.traits, [{ type: 'Edition', values: ['Gold'] }]);
+  assert.deepEqual(spec.traits, [{ type: 'Edition', values: ['Gold'], exact: [{ type: 'Edition', value: 'Gold' }], image: null }]);
   await assert.rejects(build().validate({ ...order, traits: [{ type: 'Edition', values: ['Platinum'] }] }), /does not exist/);
   await assert.rejects(build().validate({ ...order, traits: [{ type: 'Edition', values: [] }] }), /does not exist/);
+});
+
+test('a trait is found however it is written, even in the second of two twin groups', async () => {
+  const traits = [
+    { type: 'ROPA', values: [{ value: 'Ninguna' }] },
+    { type: 'Ropa', values: [{ value: 'camiseta_santuario', image: 'ipfs://x/1.png' }, { value: 'Camiseta roja' }, { value: 'ninguna' }] },
+  ];
+  for (const written of ['camiseta_santuario', 'Camiseta santuario', 'CAMISETA  SANTUARIO', 'camiseta-santuário']) {
+    assert.deepEqual(findTraits(traits, 'ropa', written).map((t) => [t.type, t.value]), [['Ropa', 'camiseta_santuario']], written);
+  }
+  assert.equal(findTraits(traits, 'Ropa', 'ninguna').length, 2);
+  assert.deepEqual(findTraits(traits, 'Ropa', 'camiseta'), []);
+  assert.deepEqual(similarTraits(traits, 'Ropa', 'camiseta azul').map((t) => t.value), ['camiseta_santuario', 'Camiseta roja']);
+  const spec = { traits: [{ type: 'Ropa', values: ['camiseta_santuario'] }], maxRarityRank: null };
+  assert.equal(traitReject(spec, { attributes: [{ type: 'ROPA', value: 'Camiseta Santuario' }] }), null);
+});
+
+test('photos reach the model, and the person sees the trait it found', async () => {
+  const asked = [];
+  const rules = createRules({
+    config, now: () => NOW, mirror: { getToken: async () => okToken },
+    fetchImage: async () => ({ type: 'image', source: {} }),
+    market: { getCollection: async () => null, getTraits: async () => [{ type: 'Edition', values: [{ value: 'Gold', image: 'ipfs://x/1.png' }] }] },
+    llm: {
+      run: async ({ messages, tools }) => {
+        asked.push(structuredClone(messages));
+        const { blocks } = await tools.show_trait.run({ token: order.token, type: 'edition', value: 'gold' });
+        assert.deepEqual(blocks.map((b) => b.type), ['text', 'image']);
+        assert.equal((await tools.show_trait.run({ token: order.token, type: 'edition', value: 'blue' })).found, false);
+        return { answer: { status: 'question', message: 'This one?', order: null } };
+      },
+    },
+  });
+  const result = await rules.interpret([{ role: 'user', text: '', images: [{ type: 'image/jpeg', data: 'AAAA' }] }]);
+  assert.deepEqual(asked[0][0].content.map((b) => b.type), ['image', 'text']);
+  assert.deepEqual(result.photos, [{ label: 'Edition: Gold', image: 'ipfs://x/1.png' }]);
+});
+
+test('a rejected order goes back to the model once, so it can explain it', async () => {
+  const answers = [
+    { status: 'ready', message: 'ok', order: { ...order, maxPriceHbar: 500 } },
+    { status: 'question', message: 'El máximo es 200 HBAR. ¿Lo pongo en 200?', order: null },
+  ];
+  const seen = [];
+  const rules = createRules({
+    config, now: () => NOW, mirror: { getToken: async () => okToken }, market: {},
+    llm: { run: async ({ messages }) => (seen.push(messages.at(-1).content), { answer: answers.shift() }) },
+  });
+  assert.equal((await rules.interpret([{ role: 'user', text: 'x' }])).message, 'El máximo es 200 HBAR. ¿Lo pongo en 200?');
+  assert.match(seen[1], /limited to 200/);
+});
+
+test('pictures are only fetched from known hosts', async () => {
+  const visited = [];
+  const fetchImpl = async (url) => {
+    visited.push(url);
+    return new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } });
+  };
+  assert.equal(await loadImage('https://evil.example/a.png', { fetchImpl }), null);
+  assert.equal(await loadImage('https://evil-arweave.net/a.png', { fetchImpl }), null);
+  assert.deepEqual(visited, []);
+  assert.equal(await loadImage('ar://abc', { fetchImpl }), null);
+  assert.deepEqual(visited, ['https://arweave.net/abc']);
+  const png = async () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } });
+  assert.equal((await loadImage('ipfs://x/a.png', { fetchImpl: png })).source.data, 'AQID');
 });
 
 test('a fallback fee collection is explained, not bought', async () => {
