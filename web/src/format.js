@@ -44,6 +44,19 @@ export const TOOLS = {
   get_collection_trend: 'Collection trend and best offer',
 };
 
+/** What the chat is doing while it reads a rule: [text, detail]. */
+export function readingText({ tool, input = {} }) {
+  switch (tool) {
+    case 'search_collections': return `Searching for “${input.query}”`;
+    case 'get_traits': return 'Reading the traits of the collection';
+    case 'show_trait': return `Looking at “${input.value}”`;
+    case 'show_collection': return 'Looking at the collection';
+    case 'show_nft': return `Looking at #${input.serial}`;
+    case 'get_hbar_price': return 'Checking the price of HBAR';
+    default: return 'Checking the market';
+  }
+}
+
 export const PURCHASE = {
   created: 'Checking that it is still for sale',
   pulling: 'Taking the exact price from your allowance',

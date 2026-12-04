@@ -15,5 +15,7 @@ export function imageUrl(url, width = 400) {
     return `https://sentx.b-cdn.net/${path}?optimizer=image&width=${width}`;
   }
   if (url.startsWith('ar://')) return `https://arweave.net/${url.slice(5)}`;
-  return url.startsWith('https://') ? url : null;
+  if (!url.startsWith('https://')) return null;
+  const { hostname, origin, pathname } = new URL(url);
+  return hostname.endsWith('sentx.b-cdn.net') || hostname.startsWith('sentx-') ? `${origin}${pathname}?optimizer=image&width=${width}` : url;
 }
