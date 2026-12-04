@@ -44,6 +44,11 @@ export function createMirror({ baseUrl, fetchImpl = fetch }) {
 
     getToken: (tokenId) => get(`tokens/${tokenId}`),
 
+    async searchNftTokens(name) {
+      const res = await get(`tokens?type=NON_FUNGIBLE_UNIQUE&limit=10&name=${encodeURIComponent(name)}`);
+      return res?.tokens ?? [];
+    },
+
     async getNftOwner(tokenId, serial) {
       const nft = await get(`tokens/${tokenId}/nfts/${serial}`);
       return nft && !nft.deleted ? nft.account_id : null;
