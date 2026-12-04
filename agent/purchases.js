@@ -15,10 +15,16 @@ const OPEN = ['created', 'funded', 'bought', 'refund_due', ...WAITING];
 /** HBAR the agent keeps for network fees. Below this it does not start purchases. */
 const FEE_FLOAT_TINYBAR = hbarToTinybar(10);
 const MAX_RETRY_MS = 3_600_000;
+/** SentX takes a while to notice the HBAR that has just reached the agent. */
+const BALANCE_WAIT_MS = 5_000;
+const BALANCE_TRIES = 24;
+/** Times the same NFT is tried, when the money came back and it is still for sale. */
+const MAX_TRIES = 3;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const marks = (list) => list.map(() => '?').join(',');
 
-export function createPurchases({ db, chain, mirror, market, audit, config, now = Date.now }) {
+export function createPurchases({ db, chain, mirror, market, audit, config, now = Date.now, wait = sleep }) {
   const get = (id) => db.get('SELECT * FROM purchases WHERE id = ?', id);
   const memo = (p) => `Sharkly ${p.id.slice(0, 8)}`;
 
@@ -90,6 +96,21 @@ export function createPurchases({ db, chain, mirror, market, audit, config, now 
     audit.record({ accountId: order.account_id, orderId, type: 'order_completed', data: { bought: n } });
   }
 
+  const stopped = (p) => Boolean(db.get('SELECT stopped FROM users WHERE account_id = ?', p.account_id).stopped);
+
+  /** Asks SentX for the sale until it sees the balance, or gives up. Nothing has been sent yet. */
+  async function prepareSale(p, args) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await chain.prepareSale(args);
+      } catch (err) {
+        if (!/not enough balance/i.test(err.message) || attempt >= BALANCE_TRIES) throw err;
+        await wait(BALANCE_WAIT_MS);
+        if (stopped(p)) throw new Error('STOPPED_BY_USER');
+      }
+    }
+  }
+
   /** One step forward. Returns false when there is nothing to do right now. */
   async function step(p) {
     const common = { user: p.account_id, token: p.token, serial: p.serial, priceTinybar: p.price_tb, memo: memo(p) };
@@ -114,12 +135,12 @@ export function createPurchases({ db, chain, mirror, market, audit, config, now 
         return true;
 
       case 'funded':
-        if (db.get('SELECT stopped FROM users WHERE account_id = ?', p.account_id).stopped) {
+        if (stopped(p)) {
           move(p, 'refund_due', { error: 'STOPPED_BY_USER' });
           return true;
         }
         try {
-          await send(p, 'buying', 'buy_tx', () => chain.prepareSale(common));
+          await send(p, 'buying', 'buy_tx', () => prepareSale(p, common));
         } catch (err) {
           // Only a failure before sending gets here with the state unchanged.
           if (get(p.id).state !== 'funded') throw err;
@@ -212,6 +233,17 @@ export function createPurchases({ db, chain, mirror, market, audit, config, now 
         updated_at: t,
       });
       return id;
+    },
+
+    /** The purchase of a study, when its money came back and it is worth another try. */
+    retryable(studyId) {
+      return db.get(`SELECT * FROM purchases WHERE study_id = ? AND state = 'refunded' AND tries < ?`, studyId, MAX_TRIES) ?? null;
+    },
+
+    /** Starts a refunded purchase again. Its earlier transactions stay in the history. */
+    restart(p) {
+      move(p, 'created', { error: null, attempts: 0, tries: p.tries + 1, pull_tx: null, buy_tx: null, sale_code: null, deliver_tx: null, refund_tx: null });
+      log(p, 'purchase_retried');
     },
 
     /** Advances one purchase as far as it can go now. */

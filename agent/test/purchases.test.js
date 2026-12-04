@@ -34,7 +34,7 @@ function setup({ chain: overrides = {}, allowance = hbarToTinybar(500), agentBal
   const events = [];
   const limits = { perPurchaseTinybar: hbarToTinybar(200), perDayTinybar: hbarToTinybar(300) };
   const deps = {
-    db, chain,
+    db, chain, wait: async () => {},
     now: () => time,
     config: { limits, agentAccountId: '0.0.1001' },
     mirror: { getAllowance: async () => ({ usable: allowance }), getBalanceTinybar: async () => agentBalance },
@@ -96,6 +96,27 @@ test('a failed sale is refunded in full', async () => {
 test('a sale refused before signing is refunded too', async () => {
   const s = setup({ chain: { prepareSale: async () => { throw new Error('SentX transaction refused'); } } });
   assert.equal((await s.purchases.run(s.start())).state, 'refunded');
+});
+
+test('SentX sees the balance late: the sale waits instead of giving up', async () => {
+  let calls = 0;
+  const s = setup({ chain: { prepareSale: async () => {
+    if (++calls < 4) throw new Error('SentX rejected the purchase: Not enough balance to make purchase.');
+    return { txId: 'sale-tx', saleCode: 'code', submit: async () => 'SUCCESS' };
+  } } });
+  assert.equal((await s.purchases.run(s.start())).state, 'delivered');
+  assert.equal(calls, 4);
+});
+
+test('a refunded purchase can be tried again, three times at most', async () => {
+  const s = setup({ chain: { prepareSale: async () => { throw new Error('SentX is down'); } } });
+  const id = s.start();
+  for (let i = 1; i <= 3; i++) {
+    assert.equal((await s.purchases.run(id)).state, 'refunded');
+    const again = s.purchases.retryable(s.db.get('SELECT study_id FROM purchases').study_id);
+    assert.equal(Boolean(again), i < 3);
+    if (again) s.purchases.restart(again);
+  }
 });
 
 test('an unknown outcome waits for the mirror node and never repeats a payment', async () => {

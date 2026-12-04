@@ -96,6 +96,16 @@ CREATE TABLE IF NOT EXISTS watch (
   events INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (hour, token)
 );
+CREATE TABLE IF NOT EXISTS trait_shapes (
+  key        TEXT PRIMARY KEY,
+  png        BLOB,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pictures (
+  key        TEXT PRIMARY KEY,
+  webp       BLOB NOT NULL,
+  created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
@@ -104,6 +114,13 @@ export function openDb(path) {
   const raw = new DatabaseSync(path);
   raw.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   raw.exec(SCHEMA);
+  // Added after the first databases were in use.
+  const addColumn = (table, column, type) => {
+    if (!raw.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  };
+  addColumn('orders', 'market_json', 'TEXT');
+  addColumn('orders', 'hidden', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('purchases', 'tries', 'INTEGER NOT NULL DEFAULT 1');
 
   const cache = new Map();
   const prepare = (sql) => {
