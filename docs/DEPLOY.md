@@ -17,7 +17,7 @@ a domain and any small Debian or Ubuntu server.
 
 ```bash
 sudo useradd --system --home /opt/sharkly --shell /usr/sbin/nologin sharkly
-sudo git clone https://github.com/aguillee/sharkly-agent.git /opt/sharkly
+sudo git clone -b v2 https://github.com/aguillee/sharkly-agent.git /opt/sharkly
 cd /opt/sharkly
 sudo npm run setup
 sudo mkdir -p data
