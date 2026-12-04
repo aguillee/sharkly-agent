@@ -258,7 +258,9 @@ export function createApp({ db, auth, rules, engine, audit, mirror, config, bus,
     limitRules(req.accountId);
     limitRulesTotal('all');
 
-    const result = await rules.interpret(conversation);
+    const result = await rules.interpret(conversation, {
+      onStep: ({ tool, input }) => bus.emit('reading', { accountId: req.accountId, tool, input }),
+    });
     if (result.status !== 'ready') return res.json(result);
     const id = randomUUID();
     db.run(`DELETE FROM orders WHERE account_id = ? AND status = 'draft'`, req.accountId);
@@ -378,7 +380,7 @@ export function createApp({ db, auth, rules, engine, audit, mirror, config, bus,
       const { accountId: _, ...rest } = message;
       res.write(`event: ${name}\ndata: ${JSON.stringify(rest)}\n\n`);
     };
-    const handlers = { live: send('live'), event: send('event'), published: send('published') };
+    const handlers = { live: send('live'), event: send('event'), published: send('published'), reading: send('reading') };
     for (const [name, handler] of Object.entries(handlers)) bus.on(name, handler);
     const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
     req.on('close', () => {

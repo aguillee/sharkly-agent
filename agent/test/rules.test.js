@@ -21,7 +21,7 @@ const build = ({ token = okToken, answer } = {}) =>
     now: () => NOW,
     mirror: { getToken: async () => token },
     market: {
-      getCollection: async () => ({ name: 'Earthlings - EARTH-PIN', image: null, slug: 'pin' }),
+      getCollection: async () => ({ name: 'Earthlings - EARTH-PIN', image: 'ipfs://pin', slug: 'pin' }),
       getTraits: async () => [{ type: 'Edition', values: [{ value: 'Classic' }, { value: 'Gold' }] }],
     },
     llm: { run: async () => ({ answer }) },
@@ -76,9 +76,9 @@ test('photos reach the model, and the person sees the trait it found', async () 
       run: async ({ messages, tools }) => {
         asked.push(structuredClone(messages));
         const { blocks } = await tools.show_trait.run({ token: order.token, type: 'edition', value: 'gold' });
-        assert.deepEqual(blocks.map((b) => b.type), ['text', 'image']);
+        assert.deepEqual(blocks.map((b) => b.type), ['text', 'text', 'image']);
         assert.equal((await tools.show_trait.run({ token: order.token, type: 'edition', value: 'blue' })).found, false);
-        return { answer: { status: 'question', message: 'This one?', order: null } };
+        return { answer: { status: 'question', message: 'This one?', photos: ['p1', 'p9'], order: null } };
       },
     },
   });
