@@ -172,6 +172,7 @@ details > p, details > ul { margin-top: 10px; font-size: 0.9375rem; }
 @media (max-width: 560px) {
   .panel, .landing { padding: 16px; }
   .top { padding: 12px 16px; }
+  .top .account { display: none; }
   .timeline li { grid-template-columns: 1fr; gap: 2px; }
   .summary > div { grid-template-columns: 1fr; gap: 0; }
 }
