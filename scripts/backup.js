@@ -15,8 +15,9 @@ dotenv.config({ quiet: true });
 const source = process.env.DB_PATH || 'data/sharkly.db';
 const folder = process.argv[2] || 'data/backups';
 if (!existsSync(source)) {
-  console.error(`There is no database at ${source}`);
-  process.exit(1);
+  // Normal until the first live start: the simulation is not worth a backup.
+  console.log(`There is no database at ${source} yet`);
+  process.exit(0);
 }
 mkdirSync(folder, { recursive: true, mode: 0o700 });
 

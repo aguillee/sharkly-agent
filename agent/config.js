@@ -51,7 +51,8 @@ export function loadConfig(env = process.env) {
     port: positive(env, 'PORT', 3000),
     // Only this machine: the HTTPS proxy is the one facing the internet.
     host: env.HOST || '127.0.0.1',
-    dbPath: env.DB_PATH || 'data/sharkly.db',
+    // Two files, so an order confirmed in simulation can never spend real HBAR.
+    dbPath: env.DB_PATH || (dryRun ? 'data/simulation.db' : 'data/sharkly.db'),
     masterKey: Buffer.from(env.MASTER_KEY, 'hex'),
     walletConnectProjectId: env.WALLETCONNECT_PROJECT_ID || '',
     model: env.LLM_MODEL || 'claude-opus-5-5',

@@ -27,7 +27,9 @@ test('real mode demands the agent key, SentX affiliate access and https', () => 
     HEDERA_AFFILIATE_PRIVATE_KEY: 'x',
   };
   assert.throws(() => loadConfig({ ...real, PUBLIC_URL: 'http://example.com' }), /https/);
-  assert.equal(loadConfig({ ...real, PUBLIC_URL: 'https://example.com' }).dryRun, false);
+  const live = loadConfig({ ...real, PUBLIC_URL: 'https://example.com' });
+  assert.equal(live.dryRun, false);
+  assert.notEqual(live.dbPath, loadConfig(base).dbPath, 'a simulated order must not carry over to real money');
 });
 
 test('a bad limit or master key stops the server instead of being ignored', () => {
