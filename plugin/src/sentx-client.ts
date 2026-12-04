@@ -632,7 +632,13 @@ export class SentxClient {
   }
 
   private async request<T>(url: string): Promise<T> {
-    const res = await this.fetchImpl(url, { headers: this.headers() });
+    let res = await this.fetchImpl(url, { headers: this.headers() });
+    // SentX allows about one request per second. Wait and try again, more each time.
+    for (let attempt = 1; res.status === 429 && attempt <= 6; attempt++) {
+      await res.text().catch(() => "");
+      await new Promise((resolve) => setTimeout(resolve, 1000 * attempt + Math.random() * 1000));
+      res = await this.fetchImpl(url, { headers: this.headers() });
+    }
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       throw new Error(
