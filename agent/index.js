@@ -59,6 +59,7 @@ const server = app.listen(config.port, config.host, () => {
   console.log(`Sharkly v2 on port ${config.port} (${mode}), agent ${config.agentAccountId}, model ${config.model}`);
 });
 engine.start();
+showcase();
 
 async function shutdown(signal) {
   console.log(`${signal}: finishing what is in progress`);
