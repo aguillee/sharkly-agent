@@ -33,6 +33,12 @@ export function createWatch({ db, market, bus, config, now = Date.now }) {
   }
 
   return {
+    /** With nothing read yet, the last movements give something to look at. They are not counted. */
+    isEmpty: () => !recent.length,
+    async seed(events) {
+      recent = await Promise.all(events.slice(-RECENT).reverse().map(describe));
+    },
+
     /** The market is being read right now. */
     checking: () => bus.emit('checking', { at: now() }),
 

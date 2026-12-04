@@ -208,3 +208,18 @@ test('the cursor survives a restart and each user keeps a separate history', asy
   assert.equal(s.studied.length, 2);
   assert.equal(s.count('events', `account_id = '0.0.43' AND type = 'study'`), 1);
 });
+
+test('a new listing is bought even when SentX has not published its event yet', async () => {
+  const listings = [listed(1, 149)];
+  const s = setup({ listings, spec: { mode: 'direct', minDiscountPercent: 0 } });
+  await s.run();
+  assert.equal(s.count('purchases'), 0);
+  listings.unshift(listed(7, 75));
+  await s.run();
+  assert.equal(s.db.get('SELECT serial FROM purchases').serial, 7);
+  assert.equal(s.order().status, 'completed');
+  // The event arrives later and changes nothing.
+  s.emit(listed(7, 75));
+  await s.run();
+  assert.equal(s.count('purchases'), 1);
+});

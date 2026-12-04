@@ -15,6 +15,8 @@ const DAY_MS = 86_400_000;
 const OVERLAP_S = 120;
 /** After a long stop, the scan of current listings replaces the old events. */
 const MAX_CATCH_UP_S = 24 * 3600;
+/** How far back the list of movements goes the first time. */
+const SEED_S = 12 * 3600;
 /** Repeats the scan of current listings, in case an event was missed. */
 const RESCAN_MS = 30 * 60_000;
 /** How many of the cheapest matching listings a scan sends to study. */
@@ -28,6 +30,7 @@ const DISCARDED_PER_DAY = 100;
 export function createEngine({ db, market, analyst, purchases, audit, watch, bus, config, now = Date.now }) {
   const seen = new Map();
   const queues = new Map();
+  const forSale = new Map(); // token -> Map(serial -> price), as of the last look
   const status = { lastPollAt: null, lastError: null, eventsSeen: 0 };
   let timer = null;
   let stopping = false;
@@ -79,7 +82,8 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
       'SELECT * FROM studies WHERE order_id = ? AND token = ? AND serial = ? AND price_tb = ?',
       order.id, listing.token, listing.serial, listing.priceTinybar,
     );
-    if (known && known.status !== 'failed') return 'already_studied';
+    const again = known?.status === 'done' ? purchases.retryable(known.id) : null;
+    if (known && known.status !== 'failed' && !again) return 'already_studied';
 
     const blocked = await purchases.blockedBy(order, listing.priceTinybar);
     if (blocked) {
@@ -90,11 +94,15 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
       `SELECT COUNT(*) everyone, SUM(account_id = ?) n FROM studies WHERE created_at > ? AND verdict IS NOT 'match'`,
       order.account_id, now() - DAY_MS,
     );
-    if (!direct && (n >= config.limits.studiesPerUserDay || everyone >= config.limits.studiesPerDay)) {
+    if (!direct && !again && (n >= config.limits.studiesPerUserDay || everyone >= config.limits.studiesPerDay)) {
       setNote(order, 'study_limit');
       return 'study_limit';
     }
     setNote(order, null);
+    if (again) {
+      purchases.restart(again);
+      return buy(again.id, orderId, again.study_id);
+    }
 
     // A failed study left no purchase behind, so it can be repeated.
     if (known) db.run('DELETE FROM studies WHERE id = ?', known.id);
@@ -109,9 +117,14 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
       audit.record({ accountId: order.account_id, orderId, studyId: study.id, type: 'purchase_cancelled', data: { reason: blockedNow } });
       return blockedNow;
     }
-    const id = purchases.create({ order, study });
-    const purchase = await purchases.run(id);
-    return purchase.state;
+    return buy(purchases.create({ order, study }), orderId, study.id);
+  }
+
+  async function buy(purchaseId, orderId, studyId) {
+    const { state } = await purchases.run(purchaseId);
+    // The money is back. If the NFT is still there, the next look tries again.
+    if (state === 'refunded' && purchases.retryable(studyId)) db.run('UPDATE orders SET scanned = 1 WHERE id = ?', orderId);
+    return state;
   }
 
   /** What code compared, so the person can check it. */
@@ -263,6 +276,8 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
         : [await market.getListings(spec.token)];
     const listings = lists.flat().sort((a, b) => a.priceTinybar - b.priceTinybar);
 
+    db.run('UPDATE orders SET market_json = ? WHERE id = ?', JSON.stringify({ forSale: listings.length, cheapestHbar: listings.length ? tinybarToHbar(listings[0].priceTinybar) : null }), orderId);
+
     const results = {};
     const outcomes = new Map();
     let studied = 0;
@@ -306,6 +321,10 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
     const nowS = Math.floor(now() / 1000);
     const cursor = Math.max(Number(db.getKv(CURSOR) ?? nowS), nowS - MAX_CATCH_UP_S);
     watch.checking();
+    if (watch.isEmpty()) {
+      const earlier = await market.getEventsSince(nowS - SEED_S, { maxPages: 1 });
+      await watch.seed(earlier.events.filter((e) => e.at <= cursor));
+    }
     const { events, complete } = await market.getEventsSince(cursor - OVERLAP_S);
     const restarted = !seen.size;
     const fresh = [];
@@ -333,7 +352,30 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
     await watch.checked(fresh);
   }
 
+  /**
+   * The list of what is for sale, for the collections somebody is hunting. SentX publishes
+   * its events a minute or two late, and here a new listing shows up at once.
+   */
+  async function pollListings() {
+    const orders = db.all(`SELECT o.id, o.account_id, o.token, o.spec_json FROM orders o JOIN users u USING (account_id) WHERE o.status = 'active' AND u.stopped = 0 ORDER BY o.confirmed_at`);
+    const tokens = new Set(orders.map((o) => o.token));
+    for (const token of forSale.keys()) if (!tokens.has(token)) forSale.delete(token);
+    await Promise.all([...tokens].map(async (token) => {
+      const listings = await market.getListings(token);
+      const before = forSale.get(token);
+      forSale.set(token, new Map(listings.map((l) => [l.serial, l.priceTinybar])));
+      // The first time there is nothing to compare with, and the scan looks at all of them.
+      if (!before) return db.run(`UPDATE orders SET scanned = 1 WHERE status = 'active' AND token = ? AND scanned > 1`, token);
+      const fresh = listings.filter((l) => before.get(l.serial) !== l.priceTinybar);
+      for (const order of orders.filter((o) => o.token === token)) {
+        const { maxPriceTinybar } = JSON.parse(order.spec_json);
+        for (const listing of fresh.filter((l) => l.priceTinybar <= maxPriceTinybar)) enqueue(order.account_id, () => considerNew(order.id, listing));
+      }
+    }));
+  }
+
   async function tick() {
+    const listings = pollListings().catch((err) => console.error(`[engine] listings: ${err.message}`));
     try {
       expireOrders();
       // Pending purchases first: they may hold somebody's money or NFT.
@@ -341,6 +383,7 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
         if (!queues.has(p.account_id)) enqueue(p.account_id, () => purchases.run(p.id));
       }
       await pollEvents();
+      await listings;
       for (const order of db.all(
         `SELECT o.id, o.account_id FROM orders o JOIN users u USING (account_id) WHERE o.status = 'active' AND u.stopped = 0 AND o.scanned < ?`,
         now() - RESCAN_MS,
@@ -353,6 +396,7 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
       status.lastError = err.message;
       console.error(`[engine] ${err.message}`);
     }
+    await listings;
     await audit.publishPending().catch((err) => console.error(`[audit] ${err.message}`));
   }
 

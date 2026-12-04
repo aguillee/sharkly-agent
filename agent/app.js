@@ -127,6 +127,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, mir
       canBuyDirectly: canBuyDirectly(spec),
       createdAt: o.created_at,
       confirmedAt: o.confirmed_at,
+      market: o.market_json ? JSON.parse(o.market_json) : null,
       scannedAt: o.scanned > 1 ? o.scanned : null,
       movements: o.confirmed_at ? watch.eventsIn(o.token, o.confirmed_at) : 0,
       studied: stats.studied,

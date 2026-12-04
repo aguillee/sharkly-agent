@@ -2,6 +2,7 @@
 
 import dotenv from 'dotenv';
 import { EventEmitter } from 'node:events';
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
 import { SentxClient } from 'hak-sharkly-plugin';
 import { createAnalyst } from './analyst.js';
 import { createApp } from './app.js';
@@ -20,6 +21,8 @@ import { createWatch } from './watch.js';
 import { createShowcase } from './showcase.js';
 
 dotenv.config({ quiet: true });
+// Node gives each address 250 ms, too little for a slow connection.
+setDefaultAutoSelectFamilyAttemptTimeout(3000);
 
 let config;
 try {
