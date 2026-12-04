@@ -6,8 +6,8 @@ export const SENTX_GET_AGGREGATED_STATS = "sentx_get_aggregated_stats";
 
 const params = (_c: Context = {}) =>
   z.object({
-    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
-    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
+    dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
+    dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
   });
 
 const prompt = (_c: Context = {}) => `

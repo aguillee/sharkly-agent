@@ -17,12 +17,12 @@ const getCollectionStatsParameters = (_context: Context = {}) =>
       .string()
       .optional()
       .describe("Hedera token ID of a single collection. Leave blank for cross-collection stats."),
-    startDate: z
+    dateFrom: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
       .default(daysAgoISO(30))
       .describe("Start date in YYYY-MM-DD. Defaults to 30 days ago."),
-    endDate: z
+    dateTo: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
       .default(todayISO())

@@ -175,9 +175,9 @@ export interface GetTopCollectionsResponse {
 export interface GetTokenStatsParams {
   token?: string;
   /** YYYY-MM-DD */
-  startDate: string;
+  dateFrom: string;
   /** YYYY-MM-DD */
-  endDate: string;
+  dateTo: string;
   page?: number;
   limit?: number;
 }
@@ -212,7 +212,7 @@ export interface GetMarketEventsParams {
   token?: string;
   serialId?: number;
   since?: string;
-  eventType?: "sold" | "listed" | "delisted" | "priceChanged" | "offerAccepted" | string;
+  eventType?: "sold" | "listed" | "delisted" | "price_changed";
   page?: number;
   limit?: number;
 }
@@ -245,8 +245,8 @@ export interface GetOffersResponse {
 // ─── Aggregated stats ──────────────────────────────────────────────
 
 export interface GetAggregatedStatsParams {
-  startDate: string;
-  endDate: string;
+  dateFrom: string;
+  dateTo: string;
 }
 
 export interface GetAggregatedStatsResponse {
