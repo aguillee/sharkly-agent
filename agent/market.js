@@ -165,18 +165,18 @@ export function createMarket({ sentx, mirror, now = Date.now }) {
         if (!nfts.length || serial < nfts[0].serialId) high = page - 1;
         else if (serial > nfts.at(-1).serialId) low = page + 1;
         else {
-          const hit = nfts.find((n) => n.serialId === serial);
-          if (!hit) return null;
-          const nft = {
-            serial,
-            name: hit.name,
-            image: hit.image,
-            attributes: (hit.attributes ?? []).map((a) => ({ type: a.trait_type, value: String(a.value) })),
-            rarityRank: num(hit.rarityRank),
-          };
-          if (nftCache.size > 5000) nftCache.clear();
-          nftCache.set(cacheKey, nft);
-          return nft;
+          // Keep the whole page: studying recent sales asks for many neighbours.
+          if (nftCache.size > 50_000) nftCache.clear();
+          for (const n of nfts) {
+            nftCache.set(`${token}/${n.serialId}`, {
+              serial: n.serialId,
+              name: n.name,
+              image: n.image,
+              attributes: (n.attributes ?? []).map((a) => ({ type: a.trait_type, value: String(a.value) })),
+              rarityRank: num(n.rarityRank),
+            });
+          }
+          return nftCache.get(cacheKey) ?? null;
         }
       }
       return null;
