@@ -2,15 +2,23 @@
 
 **Say which NFT you want and Sharkly hunts it for you on Hedera.**
 
-Connect your wallet, set a spending limit and write a rule such as *"one Earthlings pin under
-80 HBAR before the end of the year"*, or paste a photo of one you like. An agent then watches [SentX](https://sentx.io) day and night,
-studies every NFT that fits, buys it only when the price makes sense and sends it to your wallet.
+Connect your wallet, set a spending limit and tell it what you want, in your own words or with a photo.
+An agent then watches [SentX](https://sentx.io) day and night, buys for you and sends the NFT to your wallet.
 Each reason behind each decision is in your panel and, encrypted for you, on Hedera.
+
+You choose who decides, just by how you ask:
+
+- *"A Hashly Dragon with the beer helmet, up to 90 HBAR"*: the conditions are clear, so it **buys the first one that meets them**.
+- *"Find me a Wild Tiger that is worth its price, around 900 HBAR"*: it **studies each one** and buys only at a fair price.
+- *"Hashly Dragon #238 for 60 HBAR or less"*: it waits for **that exact NFT**.
+- *"What are Hashly Dragons really selling for?"*: it **answers with real sales** and buys nothing.
 
 Entry for **ETHGlobal Agentic Markets**, Continuity Track, *Built on Hedera*.
 
-> **Status, 4 December 2026:** v2 works end to end in simulation, with the real market and real AI
-> studies. Purchases on mainnet have not been run yet. This section changes when they are.
+> **Status, 4 December 2026:** v2 works end to end in simulation, with the real market and real AI studies.
+> On mainnet it has taken the HBAR through the allowance and, when SentX refused the sale because it had not seen
+> the balance yet, returned it by itself in four seconds. It now waits for SentX before buying.
+> The first completed purchase on mainnet is still to come, and this section will link to it.
 
 ## What existed before and what is new
 
@@ -24,13 +32,14 @@ All the rest was built during this event, from 4 December 2026:
 | What it is | A chat that answers about SentX | An agent that works alone, 24 hours a day |
 | Whose wallet | One account, owned by whoever hosts it | Each person's own, with HashPack or another Hedera wallet |
 | Permission to spend | None. The host's key signs each purchase | An HBAR allowance, chosen by the user and enforced by Hedera |
-| Deciding | The person presses "confirm" every time | One confirmed rule, then an AI study per NFT with limits in code |
+| Deciding | The person presses "confirm" every time | One confirmed order. It buys what meets it, or studies each NFT first |
 | Delivery | The NFT stays in the host's account | HTS airdrop to the user's wallet |
 | Memory | Lost on reload | Orders, studies and actions kept, also while you are away |
 | Record | Only the purchase itself | Every thought and action on HCS, encrypted per user |
 | If something fails | Not handled | Saved steps, checks on the mirror node and automatic refund |
-| Asking | Exact names only | Words, typos or photos. It shows pictures so you can confirm |
-| Tests | None | 74 |
+| Asking | Exact names only | Words, typos or photos. It lights the exact shape of the trait it understood |
+| Seeing it work | Nothing happens without you | A live panel with every look at the market, hour by hour, also while you were away |
+| Tests | None | 92 |
 
 **Reused from v1:** the SentX client inside [`plugin/`](plugin), the 22-tool Hedera Agent Kit plugin
 and the logo. During the event the plugin only got a build fix and two corrected SentX parameters.
@@ -56,24 +65,27 @@ The v1 chat still runs with `npm run v1` and has [its own README](docs/V1.md).
 ```mermaid
 flowchart TD
   U["User: wallet, allowance and a rule in plain language"] -->|confirms once| O[Order]
-  S["SentX event feed, every 15 s"] --> F["Filter in code: collection, price, traits, limits"]
+  S["SentX listings and events, every 15 s"] --> F["Filter in code: collection, price, traits, limits"]
   O --> F
-  F -->|fits| A["Claude Opus 5.5 studies the NFT with read-only tools"]
+  F -->|"fits, and you already decided"| G
+  F -->|"fits, and you want its opinion"| A["Claude Opus 5.5 studies the NFT with read-only tools"]
   A --> D["decide() in code: price, discount, confidence"]
   D -->|approved| G["Re-check price, limits and allowance"]
   G --> P1[1. Pull the exact HBAR through the allowance]
   P1 --> P2[2. Inspect and sign the SentX sale]
   P2 --> P3[3. Airdrop the NFT to the user]
-  P2 -.->|sale fails| R[Refund]
+  P2 -.->|sale fails| R["Refund, and another try if it is still for sale"]
   A & D & P1 & P2 & P3 & R --> H["HCS: encrypted history of the user"]
 ```
 
 ### The AI thinks and the code decides
 
 - Claude turns the sentence into an order and asks when something is unclear. Nothing starts until the user confirms.
-- For each candidate it looks up real sales, offers, listings close in price and the NFT's own past.
+- **Direct order:** code checks collection, price, traits and rarity, and buys with no opinion in between.
+  A discount or a wish such as "a nice one" needs judging, so the code does not allow it in a direct order.
+- **Studied order:** for each candidate Claude looks up real sales, offers, listings close in price and the NFT's own past.
   It says why it consults each source and returns a value range and a confidence.
-- It never holds a key, builds a transaction or picks an amount. Code applies the order, the limits of the
+- Claude never holds a key, builds a transaction or picks an amount. Code applies the order, the limits of the
   server and the minimum confidence. If the model declines or fails, nothing is bought.
 
 ### Purchases that survive a crash
@@ -82,6 +94,9 @@ SentX sells to the account that signs, so the agent buys and forwards the NFT. E
 **before** sending it. After a crash Sharkly asks the mirror node what happened and continues from there,
 so a payment is never repeated blindly. Before signing, it decodes the transaction that SentX prepared and
 rejects it unless the agent pays at most the agreed price and receives exactly that NFT.
+
+SentX takes a moment to notice the HBAR that has just reached the agent, so nothing is bought until it does.
+If it never does, the money goes back, and the purchase is tried again while the NFT is still for sale, three times at most.
 
 Collections are left out when forwarding would cost the user extra or could fail: royalties with a
 **fallback fee**, fixed fees, KYC, frozen by default, paused or deleted. This is checked on the mirror node
@@ -118,8 +133,8 @@ To put it on a server, follow [docs/DEPLOY.md](docs/DEPLOY.md).
 npm test
 ```
 
-The tests cover the purchase states and crashes, sale inspection, limits, login, encryption, the event watcher
-and the API. They need no keys and no network.
+The tests cover the purchase states and crashes, sale inspection, limits, login, encryption, the watcher,
+the shape of the traits and the API. They need no keys and no network.
 
 ## How it understands you
 
@@ -128,6 +143,12 @@ search collections by approximate name, read their traits and look at real NFTs.
 the clear reading without asking, and answers with pictures of the trait or the collection so you can confirm it at a glance.
 Traits are matched ignoring case, accents and separators, because a collection can split one trait into
 twin groups such as `ROPA` and `Ropa` ([`agent/traits.js`](agent/traits.js), [`agent/rules.js`](agent/rules.js)).
+
+When you want a trait, the page darkens the picture and leaves only that trait as it is, so it is clear that you want
+the helmet and not that dragon. No AI draws that outline. Collections stack layers on one canvas, so
+[`agent/trait-shape.js`](agent/trait-shape.js) compares pictures that have the trait with others that do not, and keeps the pixels
+that only the first ones share. When a trait is too rare to compare, the picture is shown whole.
+
 Text inside pictures is treated as data, and the order still has to pass the checks in code and your confirmation.
 
 ## Read this before using it
