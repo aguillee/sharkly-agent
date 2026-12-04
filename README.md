@@ -15,10 +15,20 @@ You choose who decides, just by how you ask:
 
 Entry for **ETHGlobal Agentic Markets**, Continuity Track, *Built on Hedera*.
 
-> **Status, 4 December 2026:** v2 works end to end in simulation, with the real market and real AI studies.
-> On mainnet it has taken the HBAR through the allowance and, when SentX refused the sale because it had not seen
-> the balance yet, returned it by itself in four seconds. It now waits for SentX before buying.
-> The first completed purchase on mainnet is still to come, and this section will link to it.
+> **Status, 4 December 2026: it has bought its first NFT on mainnet.** The order was *"any Hashly Dragons NFT for 80 HBAR"*
+> (written in Spanish), with the cheapest one for sale at 149. Sharkly found Dragon #1079 at 75 HBAR and delivered it
+> 22 seconds after taking the money.
+
+| First purchase on mainnet | Transaction |
+| --- | --- |
+| 1. Take exactly 75 HBAR through the user's allowance | [HashScan](https://hashscan.io/mainnet/transaction/1796395308.346266463) |
+| 2. Buy Hashly Dragon #1079 on SentX | [HashScan](https://hashscan.io/mainnet/transaction/1796395318.694591104) |
+| 3. Airdrop it to the user's wallet | [HashScan](https://hashscan.io/mainnet/transaction/1796395330.100756273) |
+| Encrypted history of that user on HCS | [Topic 0.0.10976452](https://hashscan.io/mainnet/topic/0.0.10976452) |
+
+Minutes before, a first try failed because SentX had not seen the agent's new balance yet. Sharkly
+[took the 75 HBAR](https://hashscan.io/mainnet/transaction/1796394916.027678104) and [returned them](https://hashscan.io/mainnet/transaction/1796394919.321705677) three seconds later by itself.
+Since then it waits for SentX to see the balance before buying. The public site runs as a simulation with sign-in closed during the beta.
 
 ## What existed before and what is new
 
