@@ -21,7 +21,7 @@ async function getConnector({ projectId, network }) {
       name: 'Sharkly',
       description: 'An agent that hunts Hedera NFTs for you',
       url: location.origin,
-      icons: [`${location.origin}/logo.png`],
+      icons: [`${location.origin}/shark.png`],
     },
     mainnet ? LedgerId.MAINNET : LedgerId.TESTNET,
     projectId,

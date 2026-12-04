@@ -1,6 +1,12 @@
 import { get, post } from './api.js';
 import { h, link } from './dom.js';
-import { ago, date, decisionText, eventText, hbar, imageUrl, nftName, plain, PURCHASE, time, TOOLS, WAITING } from './format.js';
+import { ago, date, decisionText, eventText, hbar, nftName, plain, PURCHASE, readingText, time, TOOLS, WAITING } from './format.js';
+import { icon } from './icons.js';
+import { landing } from './landing.js';
+import { photoSrc, pictureFiles, readPhoto } from './photos.js';
+import { picture } from './picture.js';
+
+const MAX_PHOTOS = 4;
 
 const root = document.getElementById('app');
 const state = {
@@ -9,11 +15,24 @@ const state = {
   orders: [],
   selected: null, // order id
   detail: null, // { order, studies, events }
-  composer: null, // { conversation, draft, replaces, busy, error }
+  composer: null, // see emptyComposer
+  collections: [],
+  study: null, // id of the study open on top of the page
+  tab: 'chat', // what a phone shows: chat or orders
+  editLimit: false,
   notice: null,
   busy: null,
 };
-const emptyComposer = (replaces = null, text = '') => ({ conversation: [], draft: null, replaces, text, busy: false, error: null });
+const emptyComposer = (replaces = null, text = '') => ({
+  conversation: [], // { role, text, images?, photos? }
+  draft: null,
+  replaces,
+  text,
+  photos: [], // attached, not sent yet
+  steps: [], // what Sharkly is looking up
+  busy: false,
+  error: null,
+});
 
 const explorer = (kind, id) => `https://hashscan.io/${state.settings.network}/${kind}/${encodeURIComponent(id)}`;
 const wallet = () => import('./wallet.js');
@@ -78,6 +97,7 @@ const setAllowance = (amount) =>
       if (state.me.allowance?.remainingHbar === amount) break;
     }
     await post('/allowance/changed');
+    state.editLimit = false;
     state.notice = { kind: 'ok', text: amount ? `Sharkly can now spend up to ${hbar(amount)}.` : 'Permission revoked. Sharkly cannot spend anything.' };
   });
 
@@ -93,23 +113,40 @@ const stopEverything = () =>
     };
   });
 
+async function attach(files) {
+  const c = state.composer;
+  const used = c.conversation.flatMap((m) => m.images ?? []).length;
+  c.error = null;
+  try {
+    for (const file of files) {
+      if (used + c.photos.length >= MAX_PHOTOS) throw new Error(`A conversation can have ${MAX_PHOTOS} photos. Start over to use others.`);
+      c.photos.push(await readPhoto(file));
+    }
+  } catch (err) {
+    c.error = err.message;
+  }
+  render();
+  document.getElementById('rule')?.focus();
+}
+
 async function sendRule(text) {
   const c = state.composer;
-  if (!text.trim() || c.busy) return;
-  Object.assign(c, { busy: true, error: null, text: '' });
-  c.conversation.push({ role: 'user', text: text.trim() });
+  const images = c.photos;
+  if ((!text.trim() && !images.length) || c.busy) return;
+  Object.assign(c, { busy: true, error: null, text: '', photos: [], steps: [] });
+  c.conversation.push({ role: 'user', text: text.trim(), ...(images.length ? { images } : {}) });
   render();
   try {
-    const result = await post('/orders/interpret', { conversation: c.conversation });
-    c.conversation.push({ role: 'assistant', text: result.message });
+    const result = await post('/orders/interpret', { conversation: c.conversation.map(({ photos, ...m }) => m) });
+    c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [] });
     c.draft = result.status === 'ready' ? result.order : null;
   } catch (err) {
     c.conversation.pop();
-    Object.assign(c, { error: err.message, text });
+    Object.assign(c, { error: err.message, text, photos: images });
   } finally {
     c.busy = false;
     render();
-    document.getElementById('rule')?.focus();
+    document.getElementById('rule')?.focus({ preventScroll: true });
   }
 }
 
@@ -118,6 +155,7 @@ const confirmDraft = () =>
     const { draft, replaces } = state.composer;
     const { order } = await post(`/orders/${draft.id}/confirm`, replaces ? { replaces } : {});
     state.composer = emptyComposer();
+    state.tab = 'orders';
     await refreshOrders();
     await select(order.id);
   });
@@ -170,161 +208,205 @@ function openLive() {
     }, 400);
   };
   for (const name of ['live', 'event', 'published']) live.addEventListener(name, refreshSoon);
+  live.addEventListener('reading', (e) => {
+    const c = state.composer;
+    const text = readingText(JSON.parse(e.data));
+    if (!c?.busy || c.steps.at(-1) === text) return;
+    c.steps.push(text);
+    render();
+  });
 }
 
 // ── Views ────────────────────────────────────────────────────────
 
-const button = (text, onClick, { kind = '', name, ...props } = {}) =>
-  h('button', { class: `button ${kind}`, type: 'button', onClick, disabled: Boolean(state.busy), ...props }, state.busy && state.busy === name ? 'One moment…' : text);
+const button = (text, onClick, { kind = '', name, iconName, ...props } = {}) =>
+  h('button', { class: `button ${kind}`, type: 'button', onClick, disabled: Boolean(state.busy), ...props },
+    iconName && icon(iconName, 16), state.busy && state.busy === name ? 'One moment…' : text);
+
+const iconButton = (name, label, onClick, props = {}) =>
+  h('button', { class: 'icon-button', type: 'button', 'aria-label': label, title: label, onClick, ...props }, icon(name));
 
 const notice = () => state.notice && h('p', { class: `notice ${state.notice.kind}`, role: 'status' }, state.notice.text);
-const dryRunBanner = () =>
-  state.settings.dryRun && h('p', { class: 'banner' }, 'Simulation mode: Sharkly studies the real market, but sends no transaction and spends nothing.');
-
-function landing() {
-  const { limits } = state.settings;
-  const step = (title, text) => h('li', {}, h('h3', {}, title), h('p', {}, text));
-  return h('div', { class: 'landing' },
-    h('header', { class: 'landing-top' }, h('img', { src: '/logo.png', alt: '', width: 40, height: 40 }), h('span', { class: 'brand' }, 'Sharkly')),
-    h('main', {},
-      h('section', { class: 'hero' },
-        h('div', {},
-          h('h1', {}, 'Say which NFT you want and Sharkly hunts it for you'),
-          h('p', { class: 'lead' }, 'It watches SentX day and night, studies every NFT that fits your rule and buys it only when the price makes sense. You see each reason behind each decision.'),
-          state.settings.signInOpen
-            ? [button('Connect your wallet', signIn, { kind: 'primary large', name: 'connect' }), h('p', { class: 'small' }, 'Connecting asks for a signature. It is free and moves no funds.')]
-            : h('p', { class: 'soon' }, 'Opening soon'),
-          notice(),
-        ),
-        h('figure', { class: 'sample' },
-          h('p', { class: 'sample-rule' }, '“One Sartie under 110 HBAR before Christmas. Floor price is fine.”'),
-          h('ul', {},
-            h('li', {}, 'Seven common ones sold yesterday at 100 HBAR.'),
-            h('li', {}, 'This one asks 104, with 11 more listed up to 10 % above.'),
-            h('li', {}, 'The best collection offer is 80 HBAR.'),
-          ),
-          h('figcaption', {}, 'From a real study of Sartie #1521, on 4 December 2026. Sharkly did not buy it.'),
-        ),
-      ),
-      h('section', {},
-        h('h2', {}, 'How it works'),
-        h('ol', { class: 'steps' },
-          step('Set a spending limit', 'Sign one HBAR allowance. Hedera itself stops Sharkly from spending more, and you can revoke it whenever you want.'),
-          step('Write your rule', 'Use your own words. Sharkly shows what it understood and starts only when you confirm.'),
-          step('Get on with your day', 'Come back whenever you like: every NFT it looked at and every reason is waiting in your history.'),
-        ),
-      ),
-      h('section', { class: 'before' },
-        h('h2', {}, 'Read this before you start'),
-        h('ul', {},
-          h('li', {}, 'This is an educational beta. NFTs can lose all their value, and an estimate can be wrong.'),
-          h('li', {}, 'SentX sells to the account that signs, so the HBAR and the NFT pass through the agent account for a few seconds before reaching you.'),
-          h('li', {}, `Each purchase is limited to ${hbar(limits.perPurchaseHbar)} and each wallet to ${hbar(limits.perDayHbar)} a day. Sharkly charges no fee.`),
-          h('li', {}, 'Your history is encrypted on Hedera with your own key. The server keeps a copy of that key to write for you, so whoever runs it could technically read it.'),
-        ),
-      ),
-    ),
-    h('footer', {}, link('https://github.com/aguillee/sharkly-agent', 'Source code'), h('span', {}, 'Not affiliated with SentX or Hedera.')),
-  );
-}
 
 function topBar() {
   const { me } = state;
   return h('header', { class: 'top' },
-    h('span', { class: 'brand' }, h('img', { src: '/logo.png', alt: '', width: 32, height: 32 }), 'Sharkly'),
+    h('span', { class: 'brand' }, h('img', { src: '/shark.png', alt: '', width: 32, height: 32 }), 'Sharkly', state.settings.dryRun && h('span', { class: 'tag' }, 'Simulation')),
     h('div', { class: 'top-actions' },
       me.stopped
-        ? button('Start the agent again', () => act('start', async () => { await post('/start'); await refreshMe(); }), { name: 'start' })
-        : button('Stop everything', stopEverything, { kind: 'danger', name: 'stop' }),
-      link(explorer('account', me.accountId), me.accountId, { class: 'account' }),
-      button('Sign out', signOut, { kind: 'quiet' }),
+        ? button('Start again', () => act('start', async () => { await post('/start'); await refreshMe(); }), { name: 'start', iconName: 'play' })
+        : button(h('span', {}, 'Stop', h('span', { class: 'wide-only' }, ' everything')), stopEverything, { kind: 'danger', name: 'stop', iconName: 'stop' }),
+      link(explorer('account', me.accountId), me.accountId, { class: 'account quiet-link' }),
+      button('Sign out', signOut, { kind: 'quiet sign-out' }),
     ),
   );
 }
 
-function allowanceCard() {
+// ── Chat ─────────────────────────────────────────────────────────
+
+/** "camiseta_santuario" reads better as "camiseta santuario". */
+const readable = (text) => text.replace(/_/g, ' ');
+const traitText = (t) => readable(`${t.type}: ${t.values.join(' or ')}`);
+
+function facts(spec) {
+  const fact = (term, value, full) => h('div', { class: full && 'full' }, h('dt', {}, term), h('dd', {}, value));
+  return h('dl', { class: 'facts' },
+    fact('Up to', hbar(spec.maxPriceHbar)),
+    fact('How many', String(spec.quantity)),
+    fact('When to buy', spec.minDiscountPercent ? `${plain(spec.minDiscountPercent)} % below its value` : 'At a fair price'),
+    fact('Until', date(spec.expiresAt)),
+    spec.maxRarityRank && fact('Rarity', `Rank ${plain(spec.maxRarityRank)} or rarer`),
+    spec.traits.length > 0 && fact(spec.traits.length > 1 ? 'Traits' : 'Trait', spec.traits.map(traitText).join(', '), true),
+    spec.preferences && fact('Also', spec.preferences, true),
+  );
+}
+
+const coverOf = (spec) => spec.traits.find((t) => t.image)?.image ?? spec.image;
+
+function draftCard(draft) {
+  const { spec } = draft;
+  return h('article', { class: 'draft' },
+    h('div', { class: 'draft-cover' }, picture(coverOf(spec), '', 800),
+      h('div', { class: 'draft-title' }, h('h3', {}, spec.collection), link(explorer('token', spec.token), spec.token))),
+    facts(spec),
+    h('div', { class: 'draft-action' },
+      button('Confirm and start', confirmDraft, { kind: 'primary wide', name: 'confirm' }),
+      h('p', { class: 'small' }, 'Sharkly will buy on its own when it finds a match, without asking again'),
+    ),
+  );
+}
+
+function message(m, last) {
+  const pictures = [...(m.images ?? []).map((p) => h('img', { class: 'sent-photo', src: photoSrc(p), alt: 'Your photo' }))];
+  // With an order on screen, its own card already shows these.
+  const shown = last && state.composer.draft ? [] : (m.photos ?? []);
+  return h('div', { class: `turn ${m.role}` },
+    pictures.length > 0 && h('div', { class: 'sent-photos' }, pictures),
+    m.text && h('p', { class: `says ${m.role}` }, m.text),
+    shown.length > 0 && h('div', { class: 'shown' }, shown.map((p) => h('figure', {}, picture(p.image, readable(p.label), 500), h('figcaption', {}, readable(p.label))))),
+  );
+}
+
+const suggest = (c) => {
+  state.composer.text = `One ${c.name.trim()} up to `;
+  render();
+  const field = document.getElementById('rule');
+  field.focus();
+  field.setSelectionRange(field.value.length, field.value.length);
+};
+
+function chat() {
+  const c = state.composer;
+  const started = c.conversation.length > 0;
+  const field = h('textarea', {
+    id: 'rule', rows: 2, maxlength: '1000', disabled: c.busy, 'aria-label': started ? 'Your answer' : 'What do you want to buy?',
+    placeholder: started ? (c.draft ? 'Change something' : 'Write your answer') : 'Write what you want, or paste a photo',
+    onInput: () => (c.text = field.value),
+    onKeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendRule(field.value); } },
+    onPaste: (e) => { const files = pictureFiles(e.clipboardData); if (files.length) { e.preventDefault(); attach(files); } },
+  });
+  field.value = c.text ?? '';
+  const picker = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true, hidden: true, onChange: () => attach([...picker.files]) });
+
+  return h('section', {
+    class: 'chat', 'aria-label': 'Chat with Sharkly',
+    onDragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('dropping'); },
+    onDragleave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('dropping'); },
+    onDrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove('dropping'); if (!c.busy) attach(pictureFiles(e.dataTransfer)); },
+  },
+    h('div', { class: 'chat-head' },
+      h('h2', {}, c.replaces ? 'Change the rule' : 'New order'),
+      (started || c.replaces) && !c.busy && button('Start over', () => { state.composer = emptyComposer(); render(); }, { kind: 'quiet' }),
+    ),
+    h('div', { class: 'talk', id: 'talk', 'aria-live': 'polite' },
+      !started && h('div', { class: 'welcome' },
+        h('img', { src: '/shark.png', alt: '', width: 72, height: 72 }),
+        h('p', { class: 'welcome-title' }, 'What are we hunting?'),
+        h('p', { class: 'small' }, 'Name a collection, describe a trait or send a photo of one you like. Add the most you would pay.'),
+        state.collections.length > 0 && h('div', { class: 'ideas' }, state.collections.slice(0, 6).map((x) =>
+          h('button', { type: 'button', class: 'idea', onClick: () => suggest(x) }, picture(x.image, '', 200), h('span', {}, x.name), h('span', { class: 'small' }, `From ${hbar(x.floor)}`)))),
+      ),
+      c.conversation.map((m, i) => message(m, i === c.conversation.length - 1)),
+      c.busy && h('div', { class: 'turn assistant' },
+        h('ul', { class: 'reading' }, (c.steps.length ? c.steps.slice(-5) : ['Reading your message']).map((text, i, all) =>
+          h('li', { class: i === all.length - 1 ? 'now' : '' }, icon(i === all.length - 1 ? 'search' : 'check', 16), text)))),
+      c.draft && !c.busy && draftCard(c.draft),
+    ),
+    h('form', { class: 'compose', onSubmit: (e) => { e.preventDefault(); sendRule(field.value); } },
+      c.error && h('p', { class: 'notice error', role: 'alert' }, c.error),
+      c.photos.length > 0 && h('div', { class: 'attached' }, c.photos.map((p, i) =>
+        h('div', {}, h('img', { src: photoSrc(p), alt: `Photo ${i + 1}` }), iconButton('x', 'Remove photo', () => { c.photos.splice(i, 1); render(); })))),
+      field,
+      h('div', { class: 'compose-actions' },
+        picker,
+        iconButton('image', 'Add a photo', () => picker.click(), { disabled: c.busy }),
+        h('button', { class: 'icon-button send', type: 'submit', 'aria-label': 'Send', title: 'Send', disabled: c.busy }, icon('send')),
+      ),
+    ),
+  );
+}
+
+// ── Spending limit and history ───────────────────────────────────
+
+function limitCard() {
   // A real permission has no place in a simulation, so do not offer to sign one.
   if (state.settings.dryRun) {
-    return h('section', { class: 'card' },
-      h('h2', {}, 'Spending limit'),
-      h('p', { class: 'small' }, 'In simulation mode there is nothing to sign. Live, you choose here the most Sharkly may spend.'),
-    );
+    return h('section', { class: 'card' }, h('h2', {}, 'Left to spend'), h('p', { class: 'figure' }, '0 HBAR'), h('p', { class: 'small' }, 'This is a simulation on the live market, and no money moves'));
   }
   const { allowance } = state.me;
   const remaining = allowance?.remainingHbar ?? 0;
-  const input = h('input', { id: 'amount', type: 'number', min: '1', step: '1', value: String(remaining > 0 && remaining < 1e6 ? Math.ceil(remaining) : state.settings.limits.perPurchaseHbar), inputMode: 'numeric' });
+  const editing = state.editLimit || (allowance && remaining === 0);
+  const input = h('input', { id: 'amount', type: 'number', min: '1', step: '1', 'aria-label': 'New limit in HBAR', value: String(remaining > 0 && remaining < 1e6 ? Math.ceil(remaining) : state.settings.limits.perPurchaseHbar), inputMode: 'numeric' });
   const submit = (e) => {
     e.preventDefault();
     const amount = Number(input.value);
     if (amount > 0 && Number.isFinite(amount)) setAllowance(amount);
   };
   return h('section', { class: 'card' },
-    h('h2', {}, 'Spending limit'),
-    allowance
-      ? h('p', { class: 'figure' }, remaining > 1e9 ? 'No limit' : hbar(remaining))
-      : h('p', {}, 'Hedera is not answering right now. Your limit has not changed.'),
-    allowance && h('p', { class: 'small' },
-      remaining === 0
-        ? 'Sharkly cannot buy yet. Choose the most it may spend in total.'
-        : allowance.usableHbar < remaining
-          ? `Sharkly can use ${hbar(allowance.usableHbar)} of it, because that is your balance.`
-          : 'Left for Sharkly to spend. It goes down with each purchase.'),
-    h('form', { class: 'inline', onSubmit: submit },
-      h('label', { for: 'amount' }, 'New limit in HBAR'),
-      input,
-      button('Sign in wallet', null, { type: 'submit', kind: remaining ? '' : 'primary', name: 'allowance' }),
-      remaining > 0 && button('Revoke', () => setAllowance(0), { kind: 'quiet' }),
-    ),
+    h('h2', {}, 'Left to spend'),
+    h('p', { class: 'figure' }, !allowance ? 'Not available' : remaining > 1e9 ? 'No limit' : hbar(remaining)),
+    h('p', { class: 'small' }, !allowance
+      ? 'Hedera is not answering right now. Your limit has not changed.'
+      : remaining === 0
+        ? 'Choose the most Sharkly may spend in total'
+        : allowance.usableHbar < remaining ? `Your balance covers ${hbar(allowance.usableHbar)} of it` : 'Goes down with each purchase'),
+    editing
+      ? h('form', { class: 'inline', onSubmit: submit }, input,
+          button('Sign in wallet', null, { type: 'submit', kind: 'primary', name: 'allowance' }),
+          remaining > 0 && button('Close', () => { state.editLimit = false; render(); }, { kind: 'quiet' }))
+      : allowance && h('div', { class: 'row' },
+          button('Change', () => { state.editLimit = true; render(); document.getElementById('amount')?.select(); }),
+          button('Revoke', () => setAllowance(0), { kind: 'quiet', name: 'allowance' })),
   );
 }
 
-function orderSummary(order) {
-  const { spec } = order;
-  const row = (term, value) => h('div', {}, h('dt', {}, term), h('dd', {}, value));
-  return h('dl', { class: 'summary' },
-    row('Collection', link(explorer('token', spec.token), `${spec.collection} (${spec.token})`)),
-    row('Maximum price', `${hbar(spec.maxPriceHbar)} each`),
-    row('How many', String(spec.quantity)),
-    spec.traits.length > 0 && row('Traits', spec.traits.map((t) => `${t.type}: ${t.values.join(' or ')}`).join(', ')),
-    spec.maxRarityRank && row('Rarity', `Rank ${plain(spec.maxRarityRank)} or rarer`),
-    row('When to buy', spec.minDiscountPercent ? `At least ${plain(spec.minDiscountPercent)} % below its conservative value` : 'At a fair price'),
-    spec.preferences && row('Also', spec.preferences),
-    row('Until', date(spec.expiresAt)),
-  );
-}
-
-function composerCard() {
-  const c = state.composer;
-  const started = c.conversation.length > 0;
-  const field = h('textarea', {
-    id: 'rule', rows: started ? 2 : 3, maxlength: '1000', disabled: c.busy,
-    placeholder: started ? 'Write your answer' : 'One Earthlings pin under 80 HBAR before the end of the year',
-    onInput: () => (c.text = field.value),
-    onKeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendRule(field.value); } },
-  });
-  field.value = c.text ?? '';
+function historyCard() {
+  const { me } = state;
+  const published = me.topicId && me.topicId !== 'dry-run';
   return h('section', { class: 'card' },
-    h('h2', {}, c.replaces ? 'Change the rule' : 'New order'),
-    h('div', { class: 'talk', 'aria-live': 'polite' },
-      c.conversation.map((m) => h('p', { class: `says ${m.role}` }, m.text)),
-      c.busy && h('p', { class: 'says assistant waiting' }, 'Reading your rule and checking the collection…'),
-    ),
-    c.draft && h('div', { class: 'draft' },
-      orderSummary(c.draft),
-      h('p', { class: 'small' }, 'Once you confirm, Sharkly buys on its own when it finds a match, without asking again.'),
-      h('div', { class: 'row' }, button('Confirm and start', confirmDraft, { kind: 'primary', name: 'confirm' })),
-    ),
-    h('form', { onSubmit: (e) => { e.preventDefault(); sendRule(field.value); } },
-      h('label', { for: 'rule' }, c.draft ? 'Change something' : started ? 'Your answer' : 'What do you want to buy, and up to what price?'),
-      field,
-      c.error && h('p', { class: 'notice error' }, c.error),
-      h('div', { class: 'row' },
-        h('button', { class: `button ${c.draft ? '' : 'primary'}`, type: 'submit', disabled: c.busy }, 'Send'),
-        (started || c.replaces) && !c.busy && button('Start over', () => { state.composer = emptyComposer(); render(); }, { kind: 'quiet' }),
-      ),
+    h('h2', {}, 'Your record on Hedera'),
+    h('p', { class: 'figure' }, published ? link(explorer('topic', me.topicId), me.topicId) : 'No record yet'),
+    h('p', { class: 'small' }, published ? 'Every step and every reason, encrypted with your key' : state.settings.dryRun ? 'A simulation writes nothing on Hedera' : 'Created with your first order'),
+    published && h('div', { class: 'row' },
+      button('Check it', checkHistory, { name: 'verify' }),
+      h('a', { class: 'button quiet', href: '/api/audit/key', download: '' }, 'Download key'),
     ),
   );
 }
+
+function visitCard() {
+  const { lastVisit: v } = state.me;
+  const total = (key) => state.orders.reduce((n, o) => n + o[key], 0);
+  const recent = [v.studied && `${v.studied} studied`, v.bought && `${v.bought} bought`, v.refunded && `${v.refunded} refunded`].filter(Boolean);
+  return h('section', { class: 'card' },
+    h('h2', {}, 'NFTs bought'),
+    h('p', { class: 'figure' }, String(total('bought'))),
+    h('p', { class: 'small' }, `${total('studied')} studied, ${hbar(total('spentHbar'))} spent`),
+    recent.length > 0 && h('p', { class: 'small fresh' }, `Since your last visit: ${recent.join(', ')}`),
+  );
+}
+
+// ── Orders ───────────────────────────────────────────────────────
 
 const STATUS = { active: 'Hunting', paused: 'Paused', completed: 'Completed', expired: 'Expired', cancelled: 'Cancelled' };
 const statusTag = (order) => {
@@ -332,18 +414,14 @@ const statusTag = (order) => {
   return h('span', { class: `tag ${waiting ? 'waiting' : order.status}` }, state.me.stopped && order.status === 'active' ? 'Stopped' : waiting ? 'Waiting' : STATUS[order.status]);
 };
 
-function orderList() {
-  return h('section', { class: 'card' },
-    h('h2', {}, 'Your orders'),
-    state.orders.length === 0
-      ? h('p', { class: 'small' }, 'Confirm your first order and it will appear here.')
-      : h('ul', { class: 'orders' }, state.orders.map((o) =>
-          h('li', {}, h('button', { type: 'button', class: o.id === state.selected ? 'order selected' : 'order', 'aria-current': o.id === state.selected ? 'true' : null, onClick: () => select(o.id).catch(() => {}) },
-            h('span', { class: 'order-name' }, o.spec.collection), statusTag(o),
-            h('span', { class: 'order-info' }, `Up to ${hbar(o.spec.maxPriceHbar)}. ${o.bought} of ${o.spec.quantity} bought, ${o.studied} studied.`),
-          )))),
-  );
-}
+const orderList = () =>
+  state.orders.length > 1 && h('nav', { 'aria-label': 'Your orders' }, h('ul', { class: 'orders', 'data-keep-scroll': 'orders' }, state.orders.map((o) =>
+    h('li', {}, h('button', { type: 'button', class: o.id === state.selected ? 'order selected' : 'order', 'aria-current': o.id === state.selected ? 'true' : null, onClick: () => select(o.id).catch(() => {}) },
+      picture(coverOf(o.spec), '', 200),
+      h('span', { class: 'order-name' }, o.spec.collection),
+      h('span', { class: 'small' }, `Up to ${hbar(o.spec.maxPriceHbar)}`),
+      statusTag(o),
+    )))));
 
 function valueScale(price, low, high) {
   const max = Math.max(price, high) * 1.15;
@@ -366,35 +444,50 @@ function purchaseBlock(p) {
   );
 }
 
-function studyCard(s, openIds) {
+/** [class, icon, short text] */
+function outcome(s) {
+  if (s.purchase?.state === 'delivered') return ['good', 'check', 'Bought'];
+  if (s.purchase && !['failed', 'refunded'].includes(s.purchase.state)) return ['live', 'search', 'Buying'];
+  if (s.purchase) return ['warn', 'x', 'Not bought'];
+  if (s.status === 'running') return ['live', 'search', 'Studying'];
+  if (s.status === 'failed') return ['warn', 'x', 'Will try again'];
+  return s.verdict === 'buy' ? ['good', 'check', 'Approved'] : ['', 'x', 'Passed'];
+}
+
+function studyCard(s) {
+  const [kind, iconName, text] = outcome(s);
+  const running = s.status === 'running';
+  const step = s.result?.steps?.at(-1);
+  return h('li', {}, h('button', { type: 'button', class: 'study', onClick: () => { state.study = s.id; render(); document.getElementById('close-study')?.focus(); } },
+    h('span', { class: running ? 'study-picture scanning' : 'study-picture' }, picture(s.image, '', 500), h('span', { class: `verdict ${kind}` }, icon(iconName, 14), text)),
+    h('span', { class: 'study-line' }, h('span', { class: 'study-name' }, nftName(s)), h('span', { class: 'study-price' }, hbar(s.priceHbar))),
+    h('span', { class: 'small clamp' }, running ? (step ? (TOOLS[step.tool] ?? step.tool) : 'Starting') : s.result?.headline ?? ago(s.createdAt)),
+  ));
+}
+
+function studyDialog(s) {
   const r = s.result ?? {};
-  const src = imageUrl(s.image);
   const running = s.status === 'running';
   const steps = r.steps ?? [];
-  const outcome = running ? 'Studying' : s.status === 'failed' ? 'Could not finish, it will try again' : s.verdict === 'buy' ? 'Approved to buy' : decisionText(r.decision);
-  return h('article', { class: 'study' },
-    h('div', { class: 'study-head' },
-      src ? h('img', { src, alt: '', width: 72, height: 72, loading: 'lazy', onError: (e) => e.target.replaceWith(h('div', { class: 'no-image' })) }) : h('div', { class: 'no-image' }),
-      h('div', {},
-        h('h3', {}, nftName(s)),
+  const close = () => { state.study = null; render(); };
+  const [kind, iconName] = outcome(s);
+  const verdict = running ? 'Studying it now' : s.status === 'failed' ? 'Could not finish, it will try again' : s.verdict === 'buy' ? 'Approved to buy' : decisionText(r.decision);
+  return h('div', { class: 'overlay', 'data-keep-scroll': 'study', onClick: (e) => { if (e.target === e.currentTarget) close(); } },
+    h('article', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': nftName(s) },
+      h('div', { class: running ? 'dialog-picture scanning' : 'dialog-picture' }, picture(s.image, nftName(s), 900)),
+      h('div', { class: 'dialog-body' },
+        h('div', { class: 'dialog-head' }, h('h2', {}, nftName(s)), iconButton('x', 'Close', close, { id: 'close-study' })),
         h('p', { class: 'small' }, `${hbar(s.priceHbar)}, ${ago(s.createdAt)}`),
-        h('p', { class: `outcome ${running ? 'running' : s.verdict ?? 'failed'}` }, outcome),
+        h('p', { class: `verdict ${kind}` }, icon(iconName, 14), verdict),
+        r.headline && h('p', { class: 'headline' }, r.headline),
+        r.valueLowHbar > 0 && valueScale(s.priceHbar, r.valueLowHbar, r.valueHighHbar),
+        s.purchase && purchaseBlock(s.purchase),
+        r.findings?.length > 0 && [h('h3', {}, 'What it concluded'), r.findings.map((f) => h('div', { class: 'finding' }, h('h4', {}, f.source), h('p', {}, f.fact), h('p', { class: 'meaning' }, f.meaning)))],
+        steps.length > 0 && [h('h3', {}, 'What it looked up'), h('ol', { class: 'thinking' }, steps.map((x) => h('li', {}, h('h4', {}, `${TOOLS[x.tool] ?? x.tool}${x.input?.value ? `: ${x.input.value}` : ''}`), h('p', {}, x.why), x.error && h('p', { class: 'small' }, 'No data'))))],
+        r.risks?.length > 0 && [h('h3', {}, 'What could make it wrong'), h('ul', {}, r.risks.map((x) => h('li', {}, x)))],
+        r.confidencePercent !== undefined && h('p', { class: 'small' }, `Confidence in the estimate: ${r.confidencePercent} %`),
       ),
     ),
-    r.headline && h('p', { class: 'headline' }, r.headline),
-    r.valueLowHbar > 0 && valueScale(s.priceHbar, r.valueLowHbar, r.valueHighHbar),
-    s.purchase && purchaseBlock(s.purchase),
-    running
-      ? h('ol', { class: 'thinking' }, steps.map((x) => h('li', {}, h('strong', {}, TOOLS[x.tool] ?? x.tool), h('span', {}, x.why))))
-      : steps.length > 0 && h('details', { 'data-id': s.id, open: openIds.has(s.id) },
-          h('summary', {}, 'See how it got there'),
-          h('h4', {}, 'What it looked up'),
-          h('ol', { class: 'thinking' }, steps.map((x) => h('li', {}, h('strong', {}, `${TOOLS[x.tool] ?? x.tool}${x.input?.value ? `: ${x.input.value}` : ''}`), h('span', {}, x.why), x.error && h('span', {}, 'No data')))),
-          r.findings?.length > 0 && h('h4', {}, 'What it concluded'),
-          r.findings?.map((f) => h('div', { class: 'finding' }, h('strong', {}, f.source), h('p', {}, f.fact), h('p', { class: 'meaning' }, f.meaning))),
-          r.confidencePercent !== undefined && h('p', {}, `Confidence in the estimate: ${r.confidencePercent} %`),
-          r.risks?.length > 0 && [h('h4', {}, 'What could make it wrong'), h('ul', {}, r.risks.map((x) => h('li', {}, x)))],
-        ),
   );
 }
 
@@ -412,82 +505,98 @@ function timeline(events) {
   }));
 }
 
+function emptyOrders() {
+  return h('section', { class: 'browse' },
+    h('div', {}, h('h2', {}, 'Pick a collection to start'), h('p', { class: 'small' }, 'The most traded on SentX this month that Sharkly can buy from, with their floor price')),
+    h('ul', { class: 'grid' }, state.collections.slice(0, 18).map((c) =>
+      h('li', {}, h('button', { type: 'button', class: 'study', onClick: () => { state.tab = 'chat'; suggest(c); } },
+        h('span', { class: 'study-picture' }, picture(c.image, '', 500)),
+        h('span', { class: 'study-line' }, h('span', { class: 'study-name' }, c.name), h('span', { class: 'study-price' }, hbar(c.floor))),
+      )))),
+  );
+}
+
 function detailView() {
-  if (!state.detail) {
-    return h('section', { class: 'card empty' },
-      h('h2', {}, 'Nothing hunting yet'),
-      h('p', {}, 'Set a spending limit, then write your first order. Here you will follow what Sharkly looks at and why.'),
-    );
-  }
+  if (!state.detail) return emptyOrders();
   const { order, studies, events } = state.detail;
-  const openIds = new Set([...root.querySelectorAll('details[open][data-id]')].map((d) => d.dataset.id));
+  const { spec } = order;
   const live = ['active', 'paused'].includes(order.status);
-  return h('section', { class: 'detail' },
-    h('div', { class: 'card' },
-      h('div', { class: 'detail-head' }, h('h2', {}, order.spec.collection), statusTag(order)),
-      h('blockquote', {}, order.rule),
-      order.waitingFor && h('p', { class: 'notice warn' }, WAITING[order.waitingFor] ?? order.waitingFor),
-      orderSummary(order),
-      live && h('div', { class: 'row' },
-        order.status === 'active' ? button('Pause', () => orderAction(order, 'pause'), { name: 'pause' }) : button('Resume', () => orderAction(order, 'resume'), { kind: 'primary', name: 'resume' }),
-        button('Change the rule', () => { state.composer = emptyComposer(order.id, order.rule); render(); document.getElementById('rule').focus(); }),
-        button('Cancel order', () => orderAction(order, 'cancel'), { kind: 'quiet', name: 'cancel' }),
+  const hunting = order.status === 'active' && !state.me.stopped && !order.waitingFor;
+  return [
+    h('section', { class: 'hunt' },
+      h('div', { class: hunting ? 'hunt-cover scanning' : 'hunt-cover' }, picture(coverOf(spec), spec.collection, 900)),
+      h('div', { class: 'hunt-body' },
+        h('div', { class: 'hunt-head' }, statusTag(order), h('span', { class: 'small' }, `${order.bought} of ${spec.quantity} bought`)),
+        h('h1', {}, link(explorer('token', spec.token), spec.collection)),
+        h('blockquote', {}, order.rule),
+        order.waitingFor && h('p', { class: 'notice warn' }, WAITING[order.waitingFor] ?? order.waitingFor),
+        facts(spec),
+        live && h('div', { class: 'row' },
+          order.status === 'active' ? button('Pause', () => orderAction(order, 'pause'), { name: 'pause', iconName: 'pause' }) : button('Resume', () => orderAction(order, 'resume'), { kind: 'primary', name: 'resume', iconName: 'play' }),
+          button('Change', () => { state.composer = emptyComposer(order.id, order.rule); state.tab = 'chat'; render(); document.getElementById('rule').focus(); }, { iconName: 'pencil' }),
+          button('Cancel order', () => orderAction(order, 'cancel'), { kind: 'quiet', name: 'cancel' }),
+        ),
       ),
     ),
-    h('div', { class: 'card' },
+    h('section', {},
       h('h2', {}, 'NFTs studied'),
       studies.length === 0
-        ? h('p', { class: 'small' }, live ? 'None yet. When one fits your rule, you will see Sharkly study it here, step by step.' : 'No NFT fitted this rule.')
-        : studies.map((s) => studyCard(s, openIds)),
+        ? h('p', { class: 'nothing' }, live ? 'None fits your rule yet. Sharkly checks the market every 15 seconds, and each NFT it studies will appear here.' : 'No NFT fitted this rule')
+        : h('ul', { class: 'grid' }, studies.map(studyCard)),
     ),
-    h('div', { class: 'card' }, h('h2', {}, 'Activity'), timeline(events)),
-  );
+    h('section', {}, h('h2', {}, 'Activity'), timeline(events)),
+  ];
 }
 
-function historyCard() {
-  const { me } = state;
-  const published = me.topicId && me.topicId !== 'dry-run';
-  return h('section', { class: 'card' },
-    h('h2', {}, 'Your history on Hedera'),
-    h('p', { class: 'small' }, published
-      ? ['Everything Sharkly does for you is written, encrypted, in ', link(explorer('topic', me.topicId), `topic ${me.topicId}`), '.']
-      : state.settings.dryRun
-        ? 'In simulation mode nothing is written on Hedera.'
-        : 'Your encrypted record is created with your first order.'),
-    published && h('div', { class: 'row' },
-      button('Check it', checkHistory, { name: 'verify' }),
-      h('a', { class: 'button quiet', href: '/api/audit/key', download: '' }, 'Download my key'),
-    ),
-  );
-}
+const tab = (id, iconName, text) =>
+  h('button', { type: 'button', class: state.tab === id ? 'selected' : '', 'aria-current': state.tab === id ? 'page' : null, onClick: () => { state.tab = id; render(); window.scrollTo(0, 0); } }, icon(iconName), text);
 
-function lastVisit() {
-  const { lastVisit: v } = state.me;
-  const parts = [
-    v.studied && `${v.studied} NFT${v.studied > 1 ? 's' : ''} studied`,
-    v.bought && `${v.bought} bought`,
-    v.refunded && `${v.refunded} refunded`,
+function panel() {
+  const study = state.study && state.detail?.studies.find((s) => s.id === state.study);
+  return [
+    topBar(),
+    h('div', { class: `panel show-${state.tab} ${state.detail ? '' : 'first-time'}` },
+      chat(),
+      h('main', { class: 'board' },
+        state.me.stopped && h('p', { class: 'notice warn' }, 'Sharkly is stopped and will not buy anything until you start it again'),
+        notice(),
+        h('div', { class: 'cards' }, limitCard(), visitCard(), historyCard()),
+        orderList(),
+        detailView(),
+      ),
+    ),
+    h('nav', { class: 'tabs', 'aria-label': 'Sections' }, tab('chat', 'chat', 'Chat'), tab('orders', 'target', 'Orders')),
+    study && studyDialog(study),
   ].filter(Boolean);
-  return parts.length > 0 && h('p', { class: 'since' }, `Since your last visit, ${ago(v.at)}: ${parts.join(', ')}.`);
 }
 
-const panel = () => [
-  topBar(),
-  h('main', { class: 'panel' },
-    h('div', { class: 'messages' }, dryRunBanner(), state.me.stopped && h('p', { class: 'notice warn' }, 'Sharkly is stopped. It will not buy anything until you start it again.'), notice(), lastVisit()),
-    h('div', { class: 'side' }, allowanceCard(), composerCard(), orderList(), historyCard()),
-    detailView(),
-  ),
-];
+const cover = () =>
+  landing({ settings: state.settings, collections: state.collections, notice: notice(), connect: () => button('Connect your wallet', signIn, { kind: 'primary large', name: 'connect' }) });
 
+let talkLength = 0;
 function render() {
   // The whole view is rebuilt, so keep what the person was doing.
   const active = document.activeElement;
   const focus = active?.id && { id: active.id, start: active.selectionStart, end: active.selectionEnd };
   const amount = document.getElementById('amount')?.value;
-  root.replaceChildren(...[state.me ? panel() : landing()].flat());
+  const talkTop = document.getElementById('talk')?.scrollTop;
+  const scrolls = [...root.querySelectorAll('[data-keep-scroll]')].map((el) => [el.dataset.keepScroll, el.scrollLeft, el.scrollTop]);
+
+  root.replaceChildren(...[state.me ? panel() : cover()].flat());
+  document.body.classList.toggle('locked', Boolean(state.me && state.study));
+
   const amountField = document.getElementById('amount');
   if (amountField && amount !== undefined && state.busy !== 'allowance') amountField.value = amount;
+  for (const [name, left, top] of scrolls) root.querySelector(`[data-keep-scroll="${name}"]`)?.scrollTo(left, top);
+  const talk = document.getElementById('talk');
+  if (talk) {
+    // An answer is read from its start; anything else that is new, at the end.
+    const c = state.composer;
+    const length = c.conversation.length + c.steps.length + (c.busy ? 0.5 : 0);
+    const answer = !c.busy && c.conversation.at(-1)?.role === 'assistant' && [...talk.querySelectorAll('.turn')].at(-1);
+    talk.scrollTop = length === talkLength || !length ? (talkTop ?? 0) : answer ? answer.offsetTop - talk.offsetTop - 12 : talk.scrollHeight;
+    talkLength = length;
+  }
   if (focus) {
     const el = document.getElementById(focus.id);
     el?.focus({ preventScroll: true });
@@ -495,11 +604,21 @@ function render() {
   }
 }
 
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !state.study) return;
+  state.study = null;
+  render();
+});
+
 try {
   state.settings = await get('/config');
+  const pictures = get('/showcase').then((r) => (state.collections = r.collections)).catch(() => {});
   await loadPanel().catch((err) => {
     if (![401, 403].includes(err.status)) throw err;
   });
+  if (state.orders.length) state.tab = 'orders';
+  render();
+  await pictures;
   render();
 } catch (err) {
   root.replaceChildren(h('p', { class: 'notice error fatal' }, err.message));
