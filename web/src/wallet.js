@@ -1,13 +1,14 @@
 // HashPack and other Hedera wallets through WalletConnect. Loaded on demand,
 // because the Hedera SDK is heavy and most visits do not need to sign anything.
 
-import { AccountAllowanceApproveTransaction, Hbar, LedgerId } from '@hiero-ledger/sdk';
+import { LedgerId } from '@hiero-ledger/sdk';
 import {
   DAppConnector,
   HederaChainId,
   HederaJsonRpcMethod,
   HederaSessionEvent,
 } from '@hashgraph/hedera-wallet-connect';
+import { allowanceTransaction } from './allowance.js';
 
 let connector;
 
@@ -58,12 +59,7 @@ export async function signMessage(settings, accountId, message) {
 /** Sets the allowance to exactly this amount. Zero revokes it. */
 export async function approveAllowance(settings, accountId, hbar) {
   const signer = await getSigner(settings, accountId);
-  const tx = new AccountAllowanceApproveTransaction().approveHbarAllowance(
-    accountId,
-    settings.agentAccountId,
-    new Hbar(hbar),
-  );
-  await tx.freezeWithSigner(signer);
+  const tx = allowanceTransaction({ owner: accountId, spender: settings.agentAccountId, hbar });
   const response = await tx.executeWithSigner(signer);
   return response.transactionId.toString();
 }

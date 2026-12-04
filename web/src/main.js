@@ -43,7 +43,11 @@ async function act(name, fn) {
 }
 
 function walletError(err) {
-  const text = err?.message ?? String(err);
+  let text = err?.message ?? String(err);
+  // The wallet library packs the real reason inside a block of JSON.
+  try {
+    text = JSON.parse(text.slice(text.indexOf('{'))).txError.message ?? text;
+  } catch {}
   return /reject|declin|USER_REJECT|closed/i.test(text) ? 'You cancelled it in the wallet. Nothing changed.' : text;
 }
 
@@ -247,7 +251,7 @@ function allowanceCard() {
   }
   const { allowance } = state.me;
   const remaining = allowance?.remainingHbar ?? 0;
-  const input = h('input', { id: 'amount', type: 'number', min: '1', step: '1', value: String(remaining > 0 && remaining < 1e6 ? Math.ceil(remaining) : 200), inputMode: 'numeric' });
+  const input = h('input', { id: 'amount', type: 'number', min: '1', step: '1', value: String(remaining > 0 && remaining < 1e6 ? Math.ceil(remaining) : state.settings.limits.perPurchaseHbar), inputMode: 'numeric' });
   const submit = (e) => {
     e.preventDefault();
     const amount = Number(input.value);

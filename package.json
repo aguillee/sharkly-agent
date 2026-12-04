@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node agent/index.js",
     "dev": "node --watch agent/index.js",
-    "test": "node --test agent/test/*.test.js",
+    "test": "node --test agent/test/*.test.js && npm test --prefix web",
     "read-topic": "node scripts/read-topic.js",
     "backup": "node scripts/backup.js",
     "build:plugin": "cd plugin && npm ci && npm run build",
