@@ -57,6 +57,11 @@ const READERS = {
     : [['Found', 'No, trying something similar']]),
   show_collection: (r) => [['Name', r.name], ['Floor', hbar(r.floor)], ['Supply', r.supply]],
   show_nft: (r) => (r.serial ? [['Name', r.name], ['Rarity rank', r.rarityRank], ...(r.attributes ?? []).map((a) => [a.type, a.value])] : [['Found', 'No']]),
+  get_sales: (r) => READERS[r.summary?.last7Days ? 'get_recent_sales' : 'get_trait_market'](r),
+  get_listings: (r) => [['For sale', r.forSale], ['Cheapest', r.cheapest?.slice(0, 6).map((l) => l.hbar).join(', ')]],
+  get_offers: (r) => [['Open offers', r.length], ['Best', hbar(r.length ? Math.max(...r.map((o) => o.hbar)) : null)]],
+  get_top_collections: (r) => [['Most traded', r.slice?.(0, 4).map((c) => c.name).join(', ')]],
+  my_activity: (r) => [['Orders', r.orders?.length], ['Latest results', r.latest?.length]],
   get_hbar_price: (r) => [['One HBAR', `$${r.usd.toFixed(4)}`]],
 };
 
