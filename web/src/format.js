@@ -1,0 +1,96 @@
+const number = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
+
+export const hbar = (n) => `${number.format(n)} HBAR`;
+export const plain = (n) => number.format(n);
+
+export const date = (ms) => new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' }).format(ms);
+export const time = (ms) =>
+  new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(ms);
+
+export function ago(ms) {
+  const minutes = Math.round((Date.now() - ms) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 48 * 60) return `${Math.round(minutes / 60)} h ago`;
+  return `${Math.round(minutes / 1440)} days ago`;
+}
+
+/** IPFS images go through the SentX image network, which already has them. */
+export function imageUrl(url) {
+  if (!url) return null;
+  if (url.startsWith('ipfs://')) return `https://sentx.b-cdn.net/${url.slice(7).split('/').map(encodeURIComponent).join('/')}?optimizer=image&width=400`;
+  if (url.startsWith('ar://')) return `https://arweave.net/${url.slice(5)}`;
+  return url.startsWith('https://') ? url : null;
+}
+
+export const WAITING = {
+  allowance_too_low: 'Waiting for allowance. Raise it to let Sharkly buy.',
+  daily_limit: 'Reached the daily spending limit. It continues tomorrow.',
+  purchase_limit: 'The price is above the beta limit per purchase.',
+  study_limit: 'Reached the daily limit of studies. It continues tomorrow.',
+  agent_needs_hbar: 'Purchases are on hold while the agent account is topped up.',
+  order_filled: 'Finishing the last purchase.',
+};
+
+const DECISION = {
+  analyst_skipped: 'Not bought',
+  low_confidence: 'Not bought: not sure enough of its value',
+  not_cheap_enough: 'Not bought: the price is not low enough for your rule',
+  too_expensive: 'Not bought: above your maximum price',
+  incoherent_value: 'Not bought: the estimate did not add up',
+};
+export const decisionText = (d) => DECISION[d?.reason] ?? 'Approved';
+
+export const TOOLS = {
+  get_nft: 'This NFT and its past sales',
+  get_recent_sales: 'Recent sales of the collection',
+  get_trait_market: 'Market for a trait',
+  get_listing_depth: 'Other listings near this price',
+  get_collection_trend: 'Collection trend and best offer',
+};
+
+export const PURCHASE = {
+  created: 'Checking that it is still for sale',
+  pulling: 'Taking the exact price from your allowance',
+  funded: 'Preparing the purchase on SentX',
+  buying: 'Buying on SentX',
+  bought: 'Bought. Sending it to you',
+  delivering: 'On its way to your wallet',
+  delivered: 'Sent to your wallet',
+  refund_due: 'The purchase failed. Returning your HBAR',
+  refunding: 'Returning your HBAR',
+  refunded: 'Purchase failed. Your HBAR was returned',
+  failed: 'Not bought. No money moved',
+};
+
+/** Timeline entries: [title, detail]. Null hides the ones that have their own card. */
+export function eventText({ type, data }) {
+  const nft = data.serial ? `${data.name ? `${data.name} ` : ''}#${data.serial}` : '';
+  switch (type) {
+    case 'rule_confirmed': return ['You confirmed the order', null];
+    case 'order_paused': return ['You paused the order', null];
+    case 'order_resumed': return ['You resumed the order', null];
+    case 'order_cancelled': return [data.replacedBy ? 'You changed the rule and this order ended' : 'You cancelled the order', null];
+    case 'order_expired': return ['The order reached its end date', null];
+    case 'order_completed': return ['Order completed', null];
+    case 'order_waiting': return ['Waiting', WAITING[data.reason] ?? data.reason];
+    case 'agent_stopped': return ['You stopped the agent', null];
+    case 'agent_started': return ['You started the agent again', null];
+    case 'scan':
+      return [
+        `Looked at ${data.listings} NFTs already for sale`,
+        data.listings ? `The cheapest costs ${hbar(data.cheapestHbar)}. ${data.withinPrice} within your price, ${data.studied} studied.` : 'None for sale right now.',
+      ];
+    case 'study': return [`Studied ${nft} at ${hbar(data.priceHbar)}`, data.headline];
+    case 'funds_received': return [`Took ${hbar(data.priceHbar)} from your allowance for ${nft}`, null];
+    case 'nft_bought': return [`Bought ${nft} on SentX`, null];
+    case 'nft_delivered': return [`Sent ${nft} to your wallet`, 'If you do not see it, open the pending airdrops in your wallet and claim it.'];
+    case 'delivery_failed': return [`Could not deliver ${nft} yet`, 'The NFT is safe in the agent account. Sharkly keeps trying.'];
+    case 'sale_failed': return [`The purchase of ${nft} failed`, 'Your HBAR is being returned.'];
+    case 'refunded': return [`Returned ${hbar(data.priceHbar)} to you`, null];
+    case 'purchase_failed': return [`${nft} could not be bought`, 'No money moved.'];
+    case 'purchase_cancelled': return ['Purchase cancelled before it started', WAITING[data.reason] ?? null];
+    case 'sale_not_confirmed_by_sentx': return ['SentX did not confirm the sale by itself', 'The sale is valid on Hedera and delivery continues.'];
+    default: return [type, null];
+  }
+}

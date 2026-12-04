@@ -1,0 +1,73 @@
+// HashPack and other Hedera wallets through WalletConnect. Loaded on demand,
+// because the Hedera SDK is heavy and most visits do not need to sign anything.
+
+import { AccountAllowanceApproveTransaction, Hbar, LedgerId } from '@hiero-ledger/sdk';
+import {
+  DAppConnector,
+  HederaChainId,
+  HederaJsonRpcMethod,
+  HederaSessionEvent,
+} from '@hashgraph/hedera-wallet-connect';
+
+let connector;
+
+async function getConnector({ projectId, network }) {
+  if (connector) return connector;
+  if (!projectId) throw new Error('Wallet connection is not configured on this server.');
+  const mainnet = network === 'mainnet';
+  const created = new DAppConnector(
+    {
+      name: 'Sharkly',
+      description: 'An agent that hunts Hedera NFTs for you',
+      url: location.origin,
+      icons: [`${location.origin}/logo.png`],
+    },
+    mainnet ? LedgerId.MAINNET : LedgerId.TESTNET,
+    projectId,
+    Object.values(HederaJsonRpcMethod),
+    [HederaSessionEvent.ChainChanged, HederaSessionEvent.AccountsChanged],
+    [mainnet ? HederaChainId.Mainnet : HederaChainId.Testnet],
+  );
+  await created.init({ logger: 'error' });
+  connector = created;
+  return connector;
+}
+
+/** Returns the signer of the connected account, opening the wallet dialog if needed. */
+async function getSigner(settings, accountId) {
+  const dapp = await getConnector(settings);
+  const find = () => dapp.signers.findLast((s) => !accountId || s.getAccountId().toString() === accountId);
+  if (!find()) await dapp.openModal(undefined, true);
+  const signer = find();
+  if (!signer) throw new Error(`Choose account ${accountId} in your wallet.`);
+  return signer;
+}
+
+export async function connectAccount(settings) {
+  return (await getSigner(settings)).getAccountId().toString();
+}
+
+export async function signMessage(settings, accountId, message) {
+  const dapp = await getConnector(settings);
+  const result = await dapp.signMessage({ signerAccountId: `hedera:${settings.network}:${accountId}`, message });
+  const signature = result?.signatureMap ?? result?.result?.signatureMap;
+  if (!signature) throw new Error('The wallet did not return a signature.');
+  return signature;
+}
+
+/** Sets the allowance to exactly this amount. Zero revokes it. */
+export async function approveAllowance(settings, accountId, hbar) {
+  const signer = await getSigner(settings, accountId);
+  const tx = new AccountAllowanceApproveTransaction().approveHbarAllowance(
+    accountId,
+    settings.agentAccountId,
+    new Hbar(hbar),
+  );
+  await tx.freezeWithSigner(signer);
+  const response = await tx.executeWithSigner(signer);
+  return response.transactionId.toString();
+}
+
+export async function disconnect() {
+  await connector?.disconnectAll().catch(() => {});
+}
