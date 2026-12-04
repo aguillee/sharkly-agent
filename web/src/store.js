@@ -1,0 +1,36 @@
+// What the page knows. Views read it, actions change it, and render() redraws.
+
+export const state = {
+  settings: null,
+  me: null,
+  orders: [],
+  watch: null, // what the agent has been looking at
+  detail: null, // { order, studies, events } of the open order
+  view: 'chat', // chat, live, order or account
+  composer: null, // see emptyComposer
+  collections: [],
+  study: null, // id of the study open on top of the page
+  doing: null, // what the agent is doing this second: { orderId, text }
+  checking: false,
+  editLimit: false,
+  deleting: null, // id of the order about to be deleted
+  notice: null,
+  busy: null,
+};
+
+export const emptyComposer = (replaces = null, text = '') => ({
+  conversation: [], // { role, text, images?, photos?, steps?, reasoning? }
+  draft: null,
+  mode: null, // who decides in the draft: direct or study
+  replaces,
+  text,
+  photos: [], // attached, not sent yet
+  steps: [], // what Sharkly is looking up
+  since: null, // when the question was sent
+  busy: false,
+  error: null,
+});
+
+let draw = () => {};
+export const setRender = (fn) => (draw = fn);
+export const render = () => draw();

@@ -8,6 +8,10 @@ export const date = (ms) => new Intl.DateTimeFormat('en', { day: 'numeric', mont
 export const time = (ms) =>
   new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(ms);
 
+export const clock = (ms) => new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(ms);
+
+export const MOVEMENT = { listed: 'For sale', sold: 'Sold', delisted: 'Withdrawn', price_changed: 'New price' };
+
 export function ago(ms) {
   const minutes = Math.round((Date.now() - ms) / 60_000);
   if (minutes < 1) return 'just now';
@@ -59,7 +63,7 @@ export function discardChecks(d) {
       const own = d.attributes.filter((a) => a.type.toLowerCase() === t.type.toLowerCase()).map((a) => readable(a.value)).join(', ') || 'none';
       return [t.matches, readable(t.type), t.matches ? own : `It has ${own}, and you asked for ${t.values.map(readable).join(' or ')}`];
     }),
-    d.maxRank && [false, 'Rarity', discardText(d)],
+    d.maxRank && [Boolean(d.rarityRank && d.rarityRank <= d.maxRank), 'Rarity', d.rarityRank ? `Rank ${plain(d.rarityRank)}, and you asked for ${plain(d.maxRank)} or rarer` : 'SentX has no rarity rank for it'],
   ].filter(Boolean);
 }
 
@@ -94,6 +98,12 @@ export function readingText({ tool, input = {} }) {
     case 'show_trait': return `Looking at “${input.value}”`;
     case 'show_collection': return 'Looking at the collection';
     case 'show_nft': return `Looking at #${input.serial}`;
+    case 'get_sales': return input.serial ? `Reading the past sales of #${input.serial}` : input.trait ? `Reading the sales with “${input.trait.value}”` : 'Reading the latest sales';
+    case 'get_listings': return input.trait ? `Looking at what is for sale with “${input.trait.value}”` : 'Looking at what is for sale';
+    case 'get_offers': return `Looking at the offers for #${input.serial}`;
+    case 'get_collection_trend': return 'Looking at the trend of the collection';
+    case 'get_top_collections': return 'Looking at the most traded collections';
+    case 'my_activity': return 'Looking at your orders';
     case 'get_hbar_price': return 'Checking the price of HBAR';
     default: return 'Checking the market';
   }
@@ -147,16 +157,18 @@ export function eventText({ type, data }) {
     case 'scan':
       return [
         `Looked at ${data.listings} NFTs already for sale`,
-        data.listings ? `The cheapest costs ${hbar(data.cheapestHbar)}. ${data.withinPrice} within your price, ${data.studied} studied.` : 'None for sale right now.',
+        data.listings ? `The cheapest costs ${hbar(data.cheapestHbar)}. ${data.withinPrice} within your price${data.direct ? '' : `, ${data.studied} studied`}.` : 'None for sale right now.',
       ];
     case 'listing_discarded': return [`Saw ${nft}${data.priceHbar === null ? '' : ` at ${hbar(data.priceHbar)}`} and left it`, discardText(data)];
+    case 'match': return [`${nft} at ${hbar(data.priceHbar)} meets your order`, 'You had already decided, so it goes straight to buying.'];
     case 'study': return [`Studied ${nft} at ${hbar(data.priceHbar)}${data.decision?.buy ? ' and approved it' : ' and did not buy it'}`, data.headline];
     case 'funds_received': return [`Took ${hbar(data.priceHbar)} from your allowance for ${nft}`, null];
     case 'nft_bought': return [`Bought ${nft} on SentX`, null];
     case 'nft_delivered': return [`Sent ${nft} to your wallet`, 'If you do not see it, open the pending airdrops in your wallet and claim it.'];
     case 'delivery_failed': return [`Could not deliver ${nft} yet`, 'The NFT is safe in the agent account. Sharkly keeps trying.'];
-    case 'sale_failed': return [`The purchase of ${nft} failed`, 'Your HBAR is being returned.'];
+    case 'sale_failed': return [`The purchase of ${nft} failed`, /not enough balance/i.test(data.reason) ? 'SentX had not seen the money in the agent account yet. Your HBAR is being returned.' : 'Your HBAR is being returned.'];
     case 'refunded': return [`Returned ${hbar(data.priceHbar)} to you`, null];
+    case 'purchase_retried': return [`Trying to buy ${nft} again`, 'It is still for sale and your HBAR was returned.'];
     case 'purchase_failed': return [`${nft} could not be bought`, 'No money moved.'];
     case 'purchase_cancelled': return ['Purchase cancelled before it started', WAITING[data.reason] ?? null];
     case 'sale_not_confirmed_by_sentx': return ['SentX did not confirm the sale by itself', 'The sale is valid on Hedera and delivery continues.'];

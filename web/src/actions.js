@@ -1,0 +1,320 @@
+import { get, post } from './api.js';
+import { hbar, nftName } from './format.js';
+import { readPhoto } from './photos.js';
+import { emptyComposer, render, state } from './store.js';
+
+const MAX_PHOTOS = 4;
+const focusField = () => document.getElementById('rule')?.focus({ preventScroll: true });
+
+const wallet = () => import('./wallet.js');
+const walletSettings = () => ({
+  projectId: state.settings.walletConnectProjectId,
+  network: state.settings.network,
+  agentAccountId: state.settings.agentAccountId,
+});
+
+/** Runs an action, blocks its button meanwhile and shows any error. */
+export async function act(name, fn) {
+  if (state.busy) return;
+  state.busy = name;
+  state.notice = null;
+  render();
+  try {
+    await fn();
+  } catch (err) {
+    if (err.status === 401) return signOut();
+    state.notice = { kind: 'error', text: walletError(err) };
+  } finally {
+    state.busy = null;
+    render();
+  }
+}
+
+function walletError(err) {
+  let text = err?.message ?? String(err);
+  // The wallet library packs the real reason inside a block of JSON.
+  try {
+    text = JSON.parse(text.slice(text.indexOf('{'))).txError.message ?? text;
+  } catch {}
+  return /reject|declin|USER_REJECT|closed/i.test(text) ? 'You cancelled it in the wallet. Nothing changed.' : text;
+}
+
+// ── Moving around ────────────────────────────────────────────────
+
+export function go(view) {
+  state.view = view;
+  state.notice = null;
+  render();
+  window.scrollTo(0, 0);
+  if (view === 'chat') focusField();
+}
+
+export async function openOrder(id) {
+  state.detail = await get(`/orders/${id}`);
+  go('order');
+}
+
+export function newChat(replaces = null, text = '') {
+  state.composer = emptyComposer(replaces, text);
+  go('chat');
+}
+
+export function openDialog(id) {
+  state.study = id;
+  render();
+  document.getElementById('close-study')?.focus();
+}
+export function closeDialog() {
+  state.study = null;
+  render();
+}
+
+// ── Wallet ───────────────────────────────────────────────────────
+
+export const signIn = () =>
+  act('connect', async () => {
+    const { connectAccount, signMessage } = await wallet();
+    const accountId = await connectAccount(walletSettings());
+    const { nonce, message } = await post('/auth/challenge', { accountId });
+    const signatureMap = await signMessage(walletSettings(), accountId, message);
+    await post('/auth/login', { nonce, signatureMap });
+    await loadPanel();
+  });
+
+export async function signOut() {
+  await post('/auth/logout').catch(() => {});
+  (await wallet().catch(() => null))?.disconnect();
+  location.reload();
+}
+
+export const setAllowance = (amount) =>
+  act('allowance', async () => {
+    const { approveAllowance } = await wallet();
+    await approveAllowance(walletSettings(), state.me.accountId, amount);
+    // The mirror node takes a few seconds to show it.
+    for (let i = 0; i < 10; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await refreshMe();
+      if (state.me.allowance?.remainingHbar === amount) break;
+    }
+    await post('/allowance/changed');
+    state.editLimit = false;
+    state.notice = { kind: 'ok', text: amount ? `Sharkly can now spend up to ${hbar(amount)}.` : 'Permission revoked. Sharkly cannot spend anything.' };
+  });
+
+export const stopEverything = () =>
+  act('stop', async () => {
+    await post('/stop');
+    await refreshMe();
+    state.notice = {
+      kind: 'ok',
+      text: state.me.allowance?.remainingHbar ? 'Sharkly stopped. To also remove its permission on Hedera, open Wallet and limit and press Revoke.' : 'Sharkly stopped.',
+    };
+  });
+
+export const startAgain = () =>
+  act('start', async () => {
+    await post('/start');
+    await refreshMe();
+  });
+
+export const checkHistory = () =>
+  act('verify', async () => {
+    const r = await get('/audit/verify');
+    state.notice = !r.available
+      ? { kind: 'ok', text: 'There is nothing on Hedera to compare yet.' }
+      : r.found === r.published && r.chainIntact
+        ? { kind: 'ok', text: `All ${r.published} entries of your history are on Hedera, in order and unaltered.` }
+        : { kind: 'error', text: `Found ${r.found} of ${r.published} entries on Hedera${r.chainIntact ? '' : ', and the sequence has a gap'}. The latest ones can take a few seconds.` };
+  });
+
+// ── Chat ─────────────────────────────────────────────────────────
+
+export async function attach(files) {
+  const c = state.composer;
+  const used = c.conversation.flatMap((m) => m.images ?? []).length;
+  c.error = null;
+  try {
+    for (const file of files) {
+      if (used + c.photos.length >= MAX_PHOTOS) throw new Error(`A conversation can have ${MAX_PHOTOS} photos. Start a new one to use others.`);
+      c.photos.push(await readPhoto(file));
+    }
+  } catch (err) {
+    c.error = err.message;
+  }
+  render();
+  focusField();
+}
+
+export async function send(text) {
+  const c = state.composer;
+  const images = c.photos;
+  if ((!text.trim() && !images.length) || c.busy) return;
+  Object.assign(c, { busy: true, since: Date.now(), error: null, text: '', photos: [], steps: [] });
+  c.conversation.push({ role: 'user', text: text.trim(), ...(images.length ? { images } : {}) });
+  render();
+  try {
+    const sent = c.conversation.map(({ role, text: words, images: pictures }) => ({ role, text: words, ...(pictures ? { images: pictures } : {}) }));
+    const result = await post('/orders/interpret', { conversation: sent });
+    c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [], steps: result.steps ?? [], reasoning: result.reasoning ?? [] });
+    c.draft = result.status === 'ready' ? result.order : null;
+    c.mode = c.draft?.spec.mode ?? null;
+  } catch (err) {
+    c.conversation.pop();
+    Object.assign(c, { error: err.message, text, photos: images });
+  } finally {
+    c.busy = false;
+    render();
+    focusField();
+  }
+}
+
+export function suggest(text) {
+  state.composer.text = text;
+  render();
+  const field = document.getElementById('rule');
+  field.focus();
+  field.setSelectionRange(field.value.length, field.value.length);
+}
+
+export const confirmDraft = () =>
+  act('confirm', async () => {
+    const { draft, mode, replaces } = state.composer;
+    const { order } = await post(`/orders/${draft.id}/confirm`, { mode, ...(replaces ? { replaces } : {}) });
+    state.composer = emptyComposer();
+    await refreshOrders();
+    await openOrder(order.id);
+  });
+
+export const orderAction = (order, action) =>
+  act(action, async () => {
+    await post(`/orders/${order.id}/${action}`);
+    await Promise.all([refreshOrders(), refreshDetail()]);
+  });
+
+export const deleteOrder = (order) =>
+  act('delete', async () => {
+    await post(`/orders/${order.id}/delete`);
+    state.deleting = null;
+    await refreshOrders();
+    if (state.detail?.order.id !== order.id) return;
+    state.detail = null;
+    if (state.view === 'order') state.view = 'chat';
+  });
+
+// ── Data ─────────────────────────────────────────────────────────
+
+const refreshMe = async () => (state.me = await get('/me'));
+const refreshOrders = async () => (state.orders = (await get('/orders')).orders);
+const refreshWatch = async () => (state.watch = await get('/watch'));
+async function refreshDetail() {
+  if (state.detail) state.detail = await get(`/orders/${state.detail.order.id}`).catch(() => state.detail);
+}
+
+export async function loadPanel() {
+  await Promise.all([refreshMe(), refreshOrders(), refreshWatch()]);
+  state.composer ??= emptyComposer();
+  const open = state.orders.find((o) => o.status === 'active');
+  if (open) {
+    state.detail = await get(`/orders/${open.id}`);
+    state.view = 'order';
+  }
+  openLive();
+}
+
+const STUDYING = {
+  get_nft: 'reading its traits and past sales',
+  get_recent_sales: 'reading the latest sales',
+  get_trait_market: 'comparing NFTs with the same trait',
+  get_listing_depth: 'looking at similar listings',
+  get_collection_trend: 'looking at the trend of the collection',
+};
+
+/** What the agent is doing this second, from the events it sends. */
+function follow({ orderId, studyId, type, data }) {
+  const doing = (text) => (state.doing = { orderId, studyId, text });
+  if (type === 'study_started') {
+    state.doing = null;
+    doing(`Studying ${nftName(data)} at ${hbar(data.priceHbar)}`).nft = nftName(data);
+  } else if (type === 'study_step') {
+    const nft = state.doing?.studyId === studyId ? state.doing.nft : null;
+    doing(`Studying ${nft ?? 'an NFT'}: ${STUDYING[data.tool] ?? 'checking the market'}`).nft = nft;
+  } else if (type === 'match') doing(`Buying ${nftName(data)} at ${hbar(data.priceHbar)}`);
+  else if (type === 'study' && data.decision?.buy) doing(`Buying ${nftName(data)} at ${hbar(data.priceHbar)}`);
+  else if (type === 'nft_bought') doing('Sending the NFT to your wallet');
+  else if (['study', 'study_failed', 'nft_delivered', 'refunded', 'purchase_failed', 'purchase_cancelled'].includes(type)) state.doing = null;
+}
+
+let live;
+let refreshTimer;
+function openLive() {
+  live?.close();
+  live = new EventSource('/api/live');
+  const on = (name, fn) => live.addEventListener(name, (e) => fn(JSON.parse(e.data)));
+  const refreshSoon = () => {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(async () => {
+      await Promise.all([refreshMe(), refreshOrders(), refreshDetail()]).catch(() => {});
+      render();
+    }, 400);
+  };
+  for (const name of ['live', 'event']) on(name, (message) => { follow(message); refreshSoon(); });
+  on('published', refreshSoon);
+  on('checking', () => {
+    state.checking = true;
+    showPulse();
+  });
+  on('checked', ({ at, fresh }) => {
+    state.checking = false;
+    const w = state.watch;
+    w.lastAt = at;
+    const hour = Math.floor(at / 3_600_000) * 3_600_000;
+    if (w.hours.at(-1).hour !== hour) w.hours = [...w.hours.slice(1), { hour, checks: 0, events: 0 }];
+    w.hours.at(-1).checks++;
+    w.hours.at(-1).events += fresh.length;
+    if (!w.recent.length) refreshWatch().then(render, () => {});
+    w.recent = [...fresh.map((e) => ({ ...e, readAt: at })), ...w.recent].slice(0, 40);
+    if (fresh.length && state.view === 'live') render();
+    else showPulse();
+  });
+  on('reading', (step) => {
+    const c = state.composer;
+    if (!c?.busy) return;
+    c.steps.push(step);
+    render();
+  });
+}
+
+// ── The only parts of the page that change every second ──────────
+
+/** [kind, text] of the agent right now. */
+export function pulse() {
+  const { me, watch, doing, checking } = state;
+  if (me.stopped) return ['off', 'Stopped by you'];
+  const late = Date.now() - watch.lastAt > watch.everyMs * 4 + 20_000;
+  if (!watch.lastAt) return ['busy', 'Starting, about to read SentX'];
+  if (late) return ['late', 'No news from the agent, trying to reconnect'];
+  if (doing) return ['busy', doing.text];
+  if (checking) return ['busy', 'Reading SentX now'];
+  const seconds = Math.max(0, Math.ceil((watch.lastAt + watch.everyMs - Date.now()) / 1000));
+  return ['on', seconds ? `Watching SentX, next look in ${seconds} s` : 'Reading SentX now'];
+}
+
+export function showPulse() {
+  if (state.me && state.watch) {
+    const [kind, text] = pulse();
+    for (const el of document.querySelectorAll('[data-pulse]')) {
+      el.dataset.pulse = kind;
+      el.querySelector('[data-pulse-text]').textContent = text;
+    }
+    const now = state.watch.hours.at(-1);
+    for (const el of document.querySelectorAll('[data-count="checks"]')) el.textContent = String(state.watch.hours.reduce((n, h) => n + h.checks, 0).toLocaleString('en'));
+    for (const el of document.querySelectorAll('[data-hour="now"]')) el.style.height = `${barHeight(now.checks)}%`;
+  }
+  const c = state.composer;
+  const timer = document.getElementById('thinking-time');
+  if (timer && c?.busy) timer.textContent = `${Math.round((Date.now() - c.since) / 1000)} s`;
+}
+/** An hour without a pause fills the bar. */
+export const barHeight = (checks) => (checks ? Math.max(6, Math.min(100, (100 * checks) / (3_600_000 / state.watch.everyMs))) : 0);
+setInterval(showPulse, 1000);
