@@ -1,0 +1,412 @@
+// HTTP API and static files. Everything under /api except login and public
+// settings needs a wallet session, and only ever touches that wallet's data.
+
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import { AuthError } from './auth.js';
+import { readEnvelopes } from './audit.js';
+import { tinybarToHbar } from './hbar.js';
+import { RuleError } from './rules.js';
+
+const COOKIE = 'sharkly_session';
+const WEB_DIST = fileURLToPath(new URL('../web/dist', import.meta.url));
+const LIVE_STATES = `('active','paused')`;
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** Fixed window counter. Enough for one process. */
+function limiter(max, windowMs) {
+  const hits = new Map();
+  return (key) => {
+    const t = Date.now();
+    if (hits.size > 10_000) hits.clear();
+    const hit = hits.get(key);
+    if (!hit || t > hit.until) hits.set(key, { n: 1, until: t + windowMs });
+    else if (++hit.n > max) throw new HttpError(429, 'Too many requests. Try again later.');
+  };
+}
+
+export function createApp({ db, auth, rules, engine, audit, mirror, config, bus, now = Date.now }) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 'loopback');
+  app.use((req, res, next) => {
+    res.set({
+      'Content-Security-Policy': [
+        "default-src 'self'",
+        "img-src 'self' data: https:",
+        "style-src 'self' 'unsafe-inline'",
+        "font-src 'self' data: https://fonts.gstatic.com",
+        "connect-src 'self' https://*.walletconnect.com https://*.walletconnect.org wss://*.walletconnect.com wss://*.walletconnect.org https://*.reown.com",
+        "frame-src https://verify.walletconnect.com https://verify.walletconnect.org",
+        "frame-ancestors 'none'",
+        "base-uri 'none'",
+        "object-src 'none'",
+      ].join('; '),
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin',
+      ...(config.publicUrl.startsWith('https') ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
+    });
+    next();
+  });
+
+  const api = express.Router();
+  api.use(express.json({ limit: '64kb' }));
+  api.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    // Besides SameSite cookies: a page from another origin cannot send these.
+    if (req.method !== 'GET' && req.get('origin') && req.get('origin') !== config.publicUrl) {
+      throw new HttpError(403, 'Wrong origin.');
+    }
+    next();
+  });
+
+  const limitLogin = limiter(20, 60_000);
+  const limitRules = limiter(25, 86_400_000);
+  const limitRulesTotal = limiter(400, 86_400_000);
+  const limitVerify = limiter(10, 60_000);
+
+  const readCookie = (req) =>
+    req.headers.cookie?.split(';').map((c) => c.trim().split('=')).find(([name]) => name === COOKIE)?.[1];
+  const cookieOptions = { httpOnly: true, sameSite: 'strict', secure: config.publicUrl.startsWith('https'), path: '/' };
+
+  const session = (req, res, next) => {
+    req.accountId = auth.authenticate(readCookie(req));
+    if (!req.accountId) throw new HttpError(401, 'Connect your wallet.');
+    next();
+  };
+  const getUser = (accountId) => db.get('SELECT * FROM users WHERE account_id = ?', accountId);
+  const ownOrder = (req) => {
+    const order = db.get('SELECT * FROM orders WHERE id = ? AND account_id = ?', req.params.id, req.accountId);
+    if (!order) throw new HttpError(404, 'Order not found.');
+    return order;
+  };
+  const record = (order, type, data) => audit.record({ accountId: order.account_id, orderId: order.id, type, data });
+
+  // ── Shapes sent to the browser ─────────────────────────────────
+
+  const viewOrder = (o) => {
+    const stats = db.get(
+      `SELECT (SELECT COUNT(*) FROM studies WHERE order_id = ?1 AND status = 'done') studied,
+              (SELECT COUNT(*) FROM purchases WHERE order_id = ?1 AND state = 'delivered') bought,
+              (SELECT COALESCE(SUM(price_tb), 0) FROM purchases WHERE order_id = ?1 AND state = 'delivered') spent`,
+      o.id,
+    );
+    const { maxPriceTinybar, ...spec } = JSON.parse(o.spec_json);
+    return {
+      id: o.id,
+      status: o.status,
+      waitingFor: o.status === 'active' ? o.status_note : null,
+      rule: o.rule_text,
+      spec: { ...spec, maxPriceHbar: tinybarToHbar(maxPriceTinybar) },
+      createdAt: o.created_at,
+      confirmedAt: o.confirmed_at,
+      studied: stats.studied,
+      bought: stats.bought,
+      spentHbar: tinybarToHbar(stats.spent),
+    };
+  };
+  const viewStudy = (s) => ({
+    id: s.id,
+    orderId: s.order_id,
+    token: s.token,
+    serial: s.serial,
+    name: s.name,
+    image: s.image,
+    priceHbar: tinybarToHbar(s.price_tb),
+    status: s.status,
+    verdict: s.verdict,
+    result: s.result_json ? JSON.parse(s.result_json) : null,
+    createdAt: s.created_at,
+    purchase: viewPurchase(db.get('SELECT * FROM purchases WHERE study_id = ?', s.id)),
+  });
+  const viewPurchase = (p) =>
+    p && {
+      id: p.id,
+      state: p.state,
+      error: p.error,
+      transactions: { pull: p.pull_tx, buy: p.buy_tx, deliver: p.deliver_tx, refund: p.refund_tx },
+      updatedAt: p.updated_at,
+    };
+  const viewEvent = (e) => ({
+    id: e.id,
+    orderId: e.order_id,
+    studyId: e.study_id,
+    type: e.type,
+    data: JSON.parse(e.data_json),
+    at: e.created_at,
+    hcs: e.hcs_seq ? { sequence: e.hcs_seq, txId: e.hcs_tx } : null,
+  });
+
+  // ── Public ─────────────────────────────────────────────────────
+
+  api.get('/config', (req, res) => {
+    res.json({
+      network: config.network,
+      agentAccountId: config.agentAccountId,
+      walletConnectProjectId: config.walletConnectProjectId,
+      dryRun: config.dryRun,
+      model: config.model,
+      limits: {
+        perPurchaseHbar: tinybarToHbar(config.limits.perPurchaseTinybar),
+        perDayHbar: tinybarToHbar(config.limits.perDayTinybar),
+        activeOrders: config.limits.activeOrdersPerUser,
+      },
+    });
+  });
+
+  api.get('/health', (req, res) => {
+    const { lastPollAt, lastError } = engine.status;
+    const healthy = lastPollAt !== null && now() - lastPollAt < Math.max(120_000, config.pollMs * 4);
+    res.status(healthy ? 200 : 503).json({ healthy, lastPollAt, lastError: lastError ? 'see server log' : null });
+  });
+
+  api.post('/auth/challenge', (req, res) => {
+    limitLogin(req.ip);
+    res.json(auth.createChallenge(req.body?.accountId));
+  });
+  api.post('/auth/login', async (req, res) => {
+    limitLogin(req.ip);
+    const { token, accountId, maxAgeMs } = await auth.login(req.body ?? {});
+    res.cookie(COOKIE, token, { ...cookieOptions, maxAge: maxAgeMs }).json({ accountId });
+  });
+  api.post('/auth/logout', (req, res) => {
+    auth.logout(readCookie(req));
+    res.clearCookie(COOKIE, cookieOptions).json({ ok: true });
+  });
+
+  // ── With a wallet session ──────────────────────────────────────
+
+  api.use(session);
+
+  api.get('/me', async (req, res) => {
+    const user = getUser(req.accountId);
+    let allowance = null;
+    try {
+      const a = await mirror.getAllowance(user.account_id, config.agentAccountId);
+      allowance = {
+        remainingHbar: tinybarToHbar(a.remaining),
+        balanceHbar: tinybarToHbar(a.balance),
+        usableHbar: tinybarToHbar(a.usable),
+      };
+    } catch (err) {
+      console.error(`[api] allowance of ${user.account_id}: ${err.message}`);
+    }
+    const since = user.prev_seen_at;
+    const count = (sql) => db.get(sql, user.account_id, since).n;
+    res.json({
+      accountId: user.account_id,
+      stopped: Boolean(user.stopped),
+      topicId: user.topic_id,
+      allowance,
+      lastVisit: {
+        at: since,
+        studied: count(`SELECT COUNT(*) n FROM studies WHERE account_id = ? AND created_at > ? AND status = 'done'`),
+        bought: count(`SELECT COUNT(*) n FROM purchases WHERE account_id = ? AND updated_at > ? AND state = 'delivered'`),
+        refunded: count(`SELECT COUNT(*) n FROM purchases WHERE account_id = ? AND updated_at > ? AND state = 'refunded'`),
+      },
+    });
+  });
+
+  api.get('/orders', (req, res) => {
+    const orders = db.all(`SELECT * FROM orders WHERE account_id = ? AND status != 'draft' ORDER BY created_at DESC LIMIT 100`, req.accountId);
+    res.json({ orders: orders.map(viewOrder) });
+  });
+
+  /** Reads a rule, or the answer to a question about it. "ready" saves a draft. */
+  api.post('/orders/interpret', async (req, res) => {
+    const { conversation } = req.body ?? {};
+    const valid =
+      Array.isArray(conversation) &&
+      conversation.length % 2 === 1 &&
+      conversation.length <= 15 &&
+      conversation.every(
+        (m, i) => m?.role === (i % 2 ? 'assistant' : 'user') && typeof m.text === 'string' && m.text.trim() && m.text.length <= 1000,
+      );
+    if (!valid) throw new HttpError(400, 'Write what you want to buy, in up to 1,000 characters.');
+    limitRules(req.accountId);
+    limitRulesTotal('all');
+
+    const result = await rules.interpret(conversation);
+    if (result.status !== 'ready') return res.json(result);
+    const id = randomUUID();
+    db.run(`DELETE FROM orders WHERE account_id = ? AND status = 'draft'`, req.accountId);
+    db.insert('orders', {
+      id,
+      account_id: req.accountId,
+      status: 'draft',
+      rule_text: conversation.filter((m) => m.role === 'user').map((m) => m.text.trim()).join('\n'),
+      spec_json: JSON.stringify(result.spec),
+      token: result.spec.token,
+      created_at: now(),
+      expires_at: result.spec.expiresAt,
+    });
+    res.json({ status: 'ready', message: result.message, order: viewOrder(db.get('SELECT * FROM orders WHERE id = ?', id)) });
+  });
+
+  /** The confirmation. With `replaces`, it also ends the order being changed. */
+  api.post('/orders/:id/confirm', (req, res) => {
+    const order = ownOrder(req);
+    if (order.status !== 'draft') throw new HttpError(409, 'This order was already confirmed.');
+    const replaced = req.body?.replaces
+      ? db.get(`SELECT * FROM orders WHERE id = ? AND account_id = ? AND status IN ${LIVE_STATES}`, String(req.body.replaces), req.accountId)
+      : null;
+    db.tx(() => {
+      if (replaced) db.run(`UPDATE orders SET status = 'cancelled' WHERE id = ?`, replaced.id);
+      const { n } = db.get(`SELECT COUNT(*) n FROM orders WHERE account_id = ? AND status IN ${LIVE_STATES}`, req.accountId);
+      if (n >= config.limits.activeOrdersPerUser) {
+        throw new HttpError(409, `You can have ${config.limits.activeOrdersPerUser} open orders. Cancel one first.`);
+      }
+      db.run(`UPDATE orders SET status = 'active', confirmed_at = ? WHERE id = ?`, now(), order.id);
+    });
+    if (replaced) record(replaced, 'order_cancelled', { replacedBy: order.id });
+    const view = viewOrder(ownOrder(req));
+    record(order, 'rule_confirmed', { rule: order.rule_text, order: view.spec });
+    engine.scanNow(order);
+    res.json({ order: view });
+  });
+
+  const transitions = {
+    pause: { from: ['active'], to: 'paused', event: 'order_paused' },
+    resume: { from: ['paused'], to: 'active', event: 'order_resumed' },
+    cancel: { from: ['active', 'paused'], to: 'cancelled', event: 'order_cancelled' },
+  };
+  for (const [action, { from, to, event }] of Object.entries(transitions)) {
+    api.post(`/orders/:id/${action}`, (req, res) => {
+      const order = ownOrder(req);
+      if (!from.includes(order.status)) throw new HttpError(409, 'The order is not in a state that allows this.');
+      db.run('UPDATE orders SET status = ? WHERE id = ?', to, order.id);
+      record(order, event);
+      if (action === 'resume') engine.scanNow(order);
+      res.json({ order: viewOrder(ownOrder(req)) });
+    });
+  }
+
+  api.get('/orders/:id', (req, res) => {
+    const order = ownOrder(req);
+    res.json({
+      order: viewOrder(order),
+      studies: db.all('SELECT * FROM studies WHERE order_id = ? ORDER BY created_at DESC LIMIT 200', order.id).map(viewStudy),
+      events: db.all('SELECT * FROM events WHERE order_id = ? ORDER BY id DESC LIMIT 500', order.id).map(viewEvent),
+    });
+  });
+
+  /** Emergency stop. It takes effect at once, before the user signs the revocation. */
+  api.post('/stop', (req, res) => {
+    db.run('UPDATE users SET stopped = 1 WHERE account_id = ?', req.accountId);
+    audit.record({ accountId: req.accountId, type: 'agent_stopped' });
+    res.json({ stopped: true });
+  });
+  api.post('/start', (req, res) => {
+    db.run('UPDATE users SET stopped = 0 WHERE account_id = ?', req.accountId);
+    audit.record({ accountId: req.accountId, type: 'agent_started' });
+    res.json({ stopped: false });
+  });
+
+  /** After a change in the allowance, orders that were waiting for it look again. */
+  api.post('/allowance/changed', (req, res) => {
+    db.run(`UPDATE orders SET scanned = 1 WHERE account_id = ? AND status = 'active' AND status_note = 'allowance_too_low'`, req.accountId);
+    res.json({ ok: true });
+  });
+
+  /** Reads the topic from the mirror node, decrypts it and compares it with the database. */
+  api.get('/audit/verify', async (req, res) => {
+    limitVerify(req.accountId);
+    const user = getUser(req.accountId);
+    const expected = db.all('SELECT id FROM events WHERE account_id = ? AND hcs_seq IS NOT NULL', req.accountId).map((e) => e.id);
+    if (config.dryRun || !user.topic_id) return res.json({ available: false, published: expected.length });
+    const messages = await readTopic(mirror, user.topic_id);
+    const entries = readEnvelopes(messages, audit.keyOf(user), user.account_id);
+    const onChain = new Set(entries.map((e) => e.id));
+    res.json({
+      available: true,
+      topicId: user.topic_id,
+      published: expected.length,
+      found: expected.filter((id) => onChain.has(id)).length,
+      chainIntact: entries.every((e) => e.linked),
+    });
+  });
+
+  api.get('/audit/key', (req, res) => {
+    const user = getUser(req.accountId);
+    res.attachment(`sharkly-key-${user.account_id}.json`).json({
+      accountId: user.account_id,
+      topicId: user.topic_id,
+      network: config.network,
+      key: audit.keyOf(user).toString('hex'),
+      howToUse: 'node scripts/read-topic.js this-file.json',
+    });
+  });
+
+  api.get('/live', (req, res) => {
+    const { accountId } = req;
+    res.set({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' });
+    res.flushHeaders();
+    const send = (name) => (message) => {
+      if (message.accountId !== accountId) return;
+      const { accountId: _, ...rest } = message;
+      res.write(`event: ${name}\ndata: ${JSON.stringify(rest)}\n\n`);
+    };
+    const handlers = { live: send('live'), event: send('event'), published: send('published') };
+    for (const [name, handler] of Object.entries(handlers)) bus.on(name, handler);
+    const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
+    req.on('close', () => {
+      clearInterval(ping);
+      for (const [name, handler] of Object.entries(handlers)) bus.off(name, handler);
+    });
+  });
+
+  api.use(() => {
+    throw new HttpError(404, 'Not found.');
+  });
+  app.use('/api', api);
+
+  if (existsSync(WEB_DIST)) {
+    app.use(express.static(WEB_DIST, { index: false, maxAge: '1h' }));
+    app.get('/{*path}', (req, res) => res.set('Cache-Control', 'no-cache').sendFile('index.html', { root: WEB_DIST }));
+  }
+
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    const status = err.status ?? (err instanceof AuthError || err instanceof RuleError ? 400 : 500);
+    if (status >= 500) console.error(`[api] ${req.method} ${req.path}: ${err.stack ?? err}`);
+    if (res.headersSent) return res.end();
+    res.status(status).json({ error: status >= 500 ? 'Something failed on our side. Try again in a moment.' : err.message });
+  });
+  return app;
+}
+
+/** Every message of a topic, joining the ones that were sent in chunks. */
+export async function readTopic(mirror, topicId) {
+  const messages = [];
+  const partial = new Map();
+  let after = 0;
+  for (;;) {
+    const page = await mirror.getTopicMessages(topicId, { after });
+    for (const m of page) {
+      after = m.sequence_number;
+      const bytes = Buffer.from(m.message, 'base64');
+      const { number = 1, total = 1, initial_transaction_id: tx } = m.chunk_info ?? {};
+      if (total === 1) {
+        messages.push(bytes.toString('utf8'));
+        continue;
+      }
+      const key = `${tx?.account_id}@${tx?.transaction_valid_start}`;
+      const chunks = partial.get(key) ?? [];
+      chunks[number - 1] = bytes;
+      partial.set(key, chunks);
+      if (chunks.filter(Boolean).length === total) {
+        messages.push(Buffer.concat(chunks).toString('utf8'));
+        partial.delete(key);
+      }
+    }
+    if (page.length < 100) return messages;
+  }
+}

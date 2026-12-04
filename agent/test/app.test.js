@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter, once } from 'node:events';
+import { createApp, readTopic } from '../app.js';
+import { createAudit } from '../audit.js';
+import { newKey, sha256, wrapKey } from '../crypto.js';
+import { createAuth } from '../auth.js';
+import { openDb } from '../db.js';
+
+async function setup(t) {
+  const db = openDb(':memory:');
+  const bus = new EventEmitter();
+  const config = {
+    network: 'mainnet', publicUrl: 'http://localhost:3000', agentAccountId: '0.0.1001', dryRun: true, pollMs: 15_000, model: 'm',
+    masterKey: newKey(), walletConnectProjectId: 'p', limits: { perPurchaseTinybar: 2e10, perDayTinybar: 3e10, activeOrdersPerUser: 2 },
+  };
+  const scans = [];
+  const spec = { token: '0.0.7', collection: 'Pins', maxPriceTinybar: 9e9, quantity: 1, traits: [], expiresAt: Date.now() + 1e9 };
+  const mirror = { getAllowance: async () => ({ remaining: 2e10, balance: 1e10, usable: 1e10 }) };
+  const audit = createAudit({ db, config, bus });
+  const app = createApp({
+    db, bus, config, mirror, audit,
+    auth: createAuth({ db, mirror, config }),
+    rules: { interpret: async (c) => (c.at(-1).text === 'vague' ? { status: 'question', message: '?' } : { status: 'ready', message: 'ok', spec }) },
+    engine: { status: { lastPollAt: null }, scanNow: (o) => scans.push(o.id) },
+  });
+  const server = app.listen(0);
+  await once(server, 'listening');
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const session = (accountId) => {
+    db.insert('users', { account_id: accountId, key_wrapped: wrapKey(config.masterKey, accountId, newKey()), created_at: 0, last_seen_at: Date.now(), prev_seen_at: 0 });
+    db.insert('sessions', { token_hash: sha256(`token-${accountId}`), account_id: accountId, expires_at: Date.now() + 1e6 });
+    return async (path, body, headers = {}) => {
+      const res = await fetch(`http://localhost:${server.address().port}/api${path}`, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { cookie: `sharkly_session=token-${accountId}`, 'content-type': 'application/json', ...headers },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return { status: res.status, body: await res.json() };
+    };
+  };
+  return { db, scans, session, port: server.address().port };
+}
+
+const say = (text) => ({ conversation: [{ role: 'user', text }] });
+
+test('without a session there is only login and public settings', async (t) => {
+  const { port } = await setup(t);
+  const get = (path) => fetch(`http://localhost:${port}/api${path}`).then((r) => r.status);
+  assert.equal(await get('/config'), 200);
+  for (const path of ['/me', '/orders', '/orders/x', '/live', '/audit/key', '/audit/verify']) assert.equal(await get(path), 401, path);
+});
+
+test('nothing runs until the user confirms, and only once', async (t) => {
+  const { scans, session } = await setup(t);
+  const call = session('0.0.42');
+  assert.equal((await call('/orders/interpret', say('vague'))).body.status, 'question');
+  const draft = (await call('/orders/interpret', say('a pin under 90'))).body.order;
+  assert.equal(draft.status, 'draft');
+  assert.deepEqual(scans, []);
+  assert.equal((await call('/orders')).body.orders.length, 0);
+  assert.equal((await call(`/orders/${draft.id}/confirm`, {})).body.order.status, 'active');
+  assert.deepEqual(scans, [draft.id]);
+  assert.equal((await call(`/orders/${draft.id}/confirm`, {})).status, 409);
+  const detail = (await call(`/orders/${draft.id}`)).body;
+  assert.equal(detail.events[0].type, 'rule_confirmed');
+  assert.equal(detail.order.spec.maxPriceHbar, 90);
+});
+
+test('a wallet cannot see or touch the orders of another one', async (t) => {
+  const { session } = await setup(t);
+  const [alice, bob] = [session('0.0.42'), session('0.0.43')];
+  const { order } = (await alice('/orders/interpret', say('x'))).body;
+  assert.equal((await bob(`/orders/${order.id}/confirm`, {})).status, 404);
+  await alice(`/orders/${order.id}/confirm`, {});
+  assert.equal((await bob(`/orders/${order.id}`)).status, 404);
+  assert.equal((await bob(`/orders/${order.id}/cancel`, {})).status, 404);
+  assert.notEqual((await alice('/audit/key')).body.key, (await bob('/audit/key')).body.key);
+});
+
+test('changing a rule replaces the order, and the number of open orders is limited', async (t) => {
+  const { session } = await setup(t);
+  const call = session('0.0.42');
+  const create = async (body = {}) => {
+    const { order } = (await call('/orders/interpret', say('x'))).body;
+    return { id: order.id, ...(await call(`/orders/${order.id}/confirm`, body)) };
+  };
+  const first = await create();
+  await create();
+  assert.equal((await create()).status, 409);
+  assert.equal((await create({ replaces: first.id })).status, 200);
+  assert.equal((await call(`/orders/${first.id}`)).body.order.status, 'cancelled');
+});
+
+test('pause, resume and the emergency stop', async (t) => {
+  const { db, session } = await setup(t);
+  const call = session('0.0.42');
+  const { order } = (await call('/orders/interpret', say('x'))).body;
+  await call(`/orders/${order.id}/confirm`, {});
+  assert.equal((await call(`/orders/${order.id}/pause`, {})).body.order.status, 'paused');
+  assert.equal((await call(`/orders/${order.id}/pause`, {})).status, 409);
+  assert.equal((await call(`/orders/${order.id}/resume`, {})).body.order.status, 'active');
+  await call('/stop', {});
+  assert.equal(db.get('SELECT stopped FROM users').stopped, 1);
+  assert.equal((await call('/me')).body.stopped, true);
+});
+
+test('requests from other sites and malformed rules are refused', async (t) => {
+  const { session } = await setup(t);
+  const call = session('0.0.42');
+  assert.equal((await call('/stop', {}, { origin: 'https://evil.example' })).status, 403);
+  for (const body of [{}, say(''), say('x'.repeat(1001)), { conversation: [{ role: 'assistant', text: 'x' }] }]) {
+    assert.equal((await call('/orders/interpret', body)).status, 400);
+  }
+});
+
+test('a topic with chunked messages is read back whole', async () => {
+  const text = 'ñ'.repeat(900);
+  const bytes = Buffer.from(text);
+  const tx = { account_id: '0.0.1', transaction_valid_start: '1.1' };
+  const chunk = (number, part) => ({ sequence_number: number + 1, message: part.toString('base64'), chunk_info: { number, total: 2, initial_transaction_id: tx } });
+  const page = [
+    { sequence_number: 1, message: Buffer.from('hi').toString('base64'), chunk_info: null },
+    chunk(1, bytes.subarray(0, 1023)),
+    chunk(2, bytes.subarray(1023)),
+  ];
+  assert.deepEqual(await readTopic({ getTopicMessages: async () => page }, '0.0.1'), ['hi', text]);
+});

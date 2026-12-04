@@ -36,7 +36,7 @@
     "@langchain/anthropic": "^1.0.0",
     "@langchain/openai": "^1.4.7",
     "dotenv": "^16.4.5",
-    "express": "^4.21.0",
+    "express": "^5.3.0",
     "hak-sharkly-plugin": "file:./plugin",
     "langchain": "^1.0.0",
     "zod": "^4.6.7"
