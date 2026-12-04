@@ -48,7 +48,7 @@ function limiter(max, windowMs) {
   };
 }
 
-export function createApp({ db, auth, rules, engine, audit, mirror, config, bus, now = Date.now }) {
+export function createApp({ showcase, db, auth, rules, engine, audit, mirror, config, bus, now = Date.now }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
@@ -184,6 +184,11 @@ export function createApp({ db, auth, rules, engine, audit, mirror, config, bus,
     const { lastPollAt, lastError } = engine.status;
     const healthy = lastPollAt !== null && now() - lastPollAt < Math.max(120_000, config.pollMs * 4);
     res.status(healthy ? 200 : 503).json({ healthy, lastPollAt, lastError: lastError ? 'see server log' : null });
+  });
+
+  /** Collections to look at, for the cover page and the first order. */
+  api.get('/showcase', async (req, res) => {
+    res.set('Cache-Control', 'public, max-age=300').json({ collections: await showcase() });
   });
 
   api.use((req, res, next) => {

@@ -117,6 +117,11 @@ export function createMarket({ sentx, mirror, now = Date.now }) {
       return [...found.values()].sort((a, b) => score(b.name) - score(a.name)).slice(0, 15);
     },
 
+    /** Every ranked collection, the most traded in the last 30 days first. */
+    async getRanking() {
+      return [...(await getCatalog()).values()].sort((a, b) => (b.volume30d ?? 0) - (a.volume30d ?? 0));
+    },
+
     async getCollection(token) {
       return (await getCatalog()).get(token) ?? null;
     },

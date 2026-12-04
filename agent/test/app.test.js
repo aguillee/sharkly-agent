@@ -20,6 +20,7 @@ async function setup(t, extra = {}) {
   const mirror = { getAllowance: async () => ({ remaining: 2e10, balance: 1e10, usable: 1e10 }) };
   const audit = createAudit({ db, config, bus });
   const app = createApp({
+    showcase: async () => [{ token: '0.0.7', name: 'Pins', image: 'ipfs://x', floor: 9 }],
     db, bus, config, mirror, audit,
     auth: createAuth({ db, mirror, config }),
     rules: { interpret: async (c) => (c.at(-1).text === 'vague' ? { status: 'question', message: '?' } : { status: 'ready', message: 'ok', spec }) },
@@ -49,6 +50,7 @@ test('without a session there is only login and public settings', async (t) => {
   const { port } = await setup(t);
   const get = (path) => fetch(`http://localhost:${port}/api${path}`).then((r) => r.status);
   assert.equal(await get('/config'), 200);
+  assert.equal(await get('/showcase'), 200);
   for (const path of ['/me', '/orders', '/orders/x', '/live', '/audit/key', '/audit/verify']) assert.equal(await get(path), 401, path);
 });
 
