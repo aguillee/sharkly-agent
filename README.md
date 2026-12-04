@@ -137,10 +137,6 @@ and the API. They need no keys and no network.
 3. Alerts on Telegram and X when it finds or buys something.
 4. Verifiable identity for the agent with HCS-14.
 
-## How AI was used
-
-Claude Code wrote the v2 code under Guillermo's direction, and Claude Opus 5.5 is the agent's brain.
-The details, the decisions and the prompts are in [docs/AI-USAGE.md](docs/AI-USAGE.md).
 The specification was written before the code: [docs/SPEC.md](docs/SPEC.md).
 
 ## Author and license
