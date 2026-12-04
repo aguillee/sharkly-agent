@@ -3,7 +3,7 @@
 **Say which NFT you want and Sharkly hunts it for you on Hedera.**
 
 Connect your wallet, set a spending limit and write a rule such as *"one Earthlings pin under
-80 HBAR before the end of the year"*. An agent then watches [SentX](https://sentx.io) day and night,
+80 HBAR before the end of the year"*, or paste a photo of one you like. An agent then watches [SentX](https://sentx.io) day and night,
 studies every NFT that fits, buys it only when the price makes sense and sends it to your wallet.
 Each reason behind each decision is in your panel and, encrypted for you, on Hedera.
 
@@ -29,7 +29,8 @@ All the rest was built during this event, from 4 December 2026:
 | Memory | Lost on reload | Orders, studies and actions kept, also while you are away |
 | Record | Only the purchase itself | Every thought and action on HCS, encrypted per user |
 | If something fails | Not handled | Saved steps, checks on the mirror node and automatic refund |
-| Tests | None | 64 |
+| Asking | Exact names only | Words, typos or photos. It shows pictures so you can confirm |
+| Tests | None | 72 |
 
 **Reused from v1:** the SentX client inside [`plugin/`](plugin), the 22-tool Hedera Agent Kit plugin
 and the logo. During the event the plugin only got a build fix and two corrected SentX parameters.
@@ -119,6 +120,15 @@ npm test
 
 The tests cover the purchase states and crashes, sale inspection, limits, login, encryption, the event watcher
 and the API. They need no keys and no network.
+
+## How it understands you
+
+People write from memory, with typos, or send a screenshot. Claude gets the words and the pictures, plus tools to
+search collections by approximate name, read their traits and look at real NFTs. It compares what it sees, takes
+the clear reading without asking, and answers with pictures of the trait or the collection so you can confirm it at a glance.
+Traits are matched ignoring case, accents and separators, because a collection can split one trait into
+twin groups such as `ROPA` and `Ropa` ([`agent/traits.js`](agent/traits.js), [`agent/rules.js`](agent/rules.js)).
+Text inside pictures is treated as data, and the order still has to pass the checks in code and your confirmation.
 
 ## Read this before using it
 
