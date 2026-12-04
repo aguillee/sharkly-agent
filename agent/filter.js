@@ -5,6 +5,7 @@ import { sameTrait } from './traits.js';
 /** Checks that only need the listing itself. Returns a reason to discard it, or null. */
 export function quickReject(spec, listing, now) {
   if (listing.token !== spec.token) return 'other_collection';
+  if (spec.serials?.length && !spec.serials.includes(listing.serial)) return 'other_nft';
   if (now >= spec.expiresAt) return 'expired';
   if (listing.priceTinybar === null) return 'not_hbar';
   if (listing.priceTinybar <= 0) return 'no_price';

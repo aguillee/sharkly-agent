@@ -1,5 +1,6 @@
-// The watcher. One market-wide query serves every user; only listings that match
-// a confirmed order reach the AI, and only approved studies reach a purchase.
+// The watcher. One market-wide query serves every user, and code checks each listing
+// against the confirmed orders. A direct order buys what fits. The others send it to
+// the AI first, and only approved studies reach a purchase.
 
 import { randomUUID } from 'node:crypto';
 import { decide } from './analyst.js';
@@ -24,7 +25,7 @@ const SCAN_SHOWN = 6;
 const DISCARDED = ['too_expensive', 'not_hbar', 'traits_do_not_match', 'not_rare_enough', 'unknown_traits'];
 const DISCARDED_PER_DAY = 100;
 
-export function createEngine({ db, market, mirror, analyst, purchases, audit, bus, config, now = Date.now }) {
+export function createEngine({ db, market, analyst, purchases, audit, watch, bus, config, now = Date.now }) {
   const seen = new Map();
   const queues = new Map();
   const status = { lastPollAt: null, lastError: null, eventsSeen: 0 };
@@ -67,8 +68,11 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
 
     const quick = quickReject(spec, listing, now());
     if (quick) return quick;
-    if (spec.traits.length || spec.maxRarityRank !== null) {
-      const mismatch = traitReject(spec, await market.getNft(listing.token, listing.serial));
+    const direct = spec.mode === 'direct';
+    let nft = null;
+    if (direct || spec.traits.length || spec.maxRarityRank !== null) {
+      nft = await market.getNft(listing.token, listing.serial);
+      const mismatch = traitReject(spec, nft);
       if (mismatch) return mismatch;
     }
     const known = db.get(
@@ -82,9 +86,11 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
       setNote(order, blocked);
       return blocked;
     }
-    const { n } = db.get('SELECT COUNT(*) n FROM studies WHERE account_id = ? AND created_at > ?', order.account_id, now() - DAY_MS);
-    const everyone = db.get('SELECT COUNT(*) n FROM studies WHERE created_at > ?', now() - DAY_MS).n;
-    if (n >= config.limits.studiesPerUserDay || everyone >= config.limits.studiesPerDay) {
+    const { n, everyone } = db.get(
+      `SELECT COUNT(*) everyone, SUM(account_id = ?) n FROM studies WHERE created_at > ? AND verdict IS NOT 'match'`,
+      order.account_id, now() - DAY_MS,
+    );
+    if (!direct && (n >= config.limits.studiesPerUserDay || everyone >= config.limits.studiesPerDay)) {
       setNote(order, 'study_limit');
       return 'study_limit';
     }
@@ -92,7 +98,7 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
 
     // A failed study left no purchase behind, so it can be repeated.
     if (known) db.run('DELETE FROM studies WHERE id = ?', known.id);
-    const study = await studyListing(order, spec, listing);
+    const study = direct ? acceptListing(order, spec, listing, nft) : await studyListing(order, spec, listing);
     if (!study) return 'study_failed';
     if (!study.decision.buy) return 'skipped';
 
@@ -106,6 +112,50 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
     const id = purchases.create({ order, study });
     const purchase = await purchases.run(id);
     return purchase.state;
+  }
+
+  /** What code compared, so the person can check it. */
+  const fitOf = (spec, nft) => ({
+    maxPriceHbar: tinybarToHbar(spec.maxPriceTinybar),
+    rarityRank: nft?.rarityRank ?? null,
+    maxRank: spec.maxRarityRank,
+    attributes: nft?.attributes ?? [],
+    wantedTraits: spec.traits.map(({ type, values }) => ({
+      type,
+      values,
+      matches: Boolean(nft) && !traitReject({ traits: [{ type, values }], maxRarityRank: null }, nft),
+    })),
+  });
+
+  /** A direct order: the person already decided, so meeting every condition is enough. */
+  function acceptListing(order, spec, listing, nft) {
+    const record = {
+      token: listing.token,
+      serial: listing.serial,
+      name: listing.name ?? nft?.name ?? null,
+      priceHbar: tinybarToHbar(listing.priceTinybar),
+      collection: spec.collection,
+      direct: true,
+      ...fitOf(spec, nft),
+      decision: { buy: true, reason: 'meets_conditions' },
+    };
+    const study = {
+      id: randomUUID(),
+      order_id: order.id,
+      account_id: order.account_id,
+      token: listing.token,
+      serial: listing.serial,
+      price_tb: listing.priceTinybar,
+      name: record.name,
+      image: listing.image ?? nft?.image ?? null,
+      status: 'done',
+      verdict: 'match',
+      result_json: JSON.stringify(record),
+      created_at: now(),
+    };
+    db.insert('studies', study);
+    audit.record({ accountId: order.account_id, orderId: order.id, studyId: study.id, type: 'match', data: record });
+    return { ...study, decision: record.decision };
   }
 
   /** A new listing for one order. If it does not fit, the user sees which one it was and why. */
@@ -134,15 +184,7 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
         image: nft?.image ?? null,
         priceHbar,
         reason,
-        maxPriceHbar: tinybarToHbar(spec.maxPriceTinybar),
-        rarityRank: nft?.rarityRank ?? null,
-        attributes: nft?.attributes ?? [],
-        wantedTraits: spec.traits.map(({ type, values }) => ({
-          type,
-          values,
-          matches: Boolean(nft) && !traitReject({ traits: [{ type, values }], maxRarityRank: null }, nft),
-        })),
-        ...(reason === 'not_rare_enough' ? { rank: nft?.rarityRank ?? null, maxRank: spec.maxRarityRank } : {}),
+        ...fitOf(spec, nft),
         ...(wrong ? { trait: { type: wrong.type, wanted: wrong.values, has: nft.attributes.find((a) => sameTrait(a.type, wrong.type))?.value ?? null } } : {}),
       },
     });
@@ -214,22 +256,26 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
     db.run('UPDATE orders SET scanned = ? WHERE id = ?', now(), orderId);
 
     const [trait] = spec.traits;
-    const lists = trait
-      ? await Promise.all((trait.exact ?? trait.values.map((value) => ({ type: trait.type, value }))).map((t) => market.getListings(spec.token, { trait: t })))
-      : [await market.getListings(spec.token)];
+    const lists = spec.serials?.length
+      ? [(await Promise.all(spec.serials.map((serial) => market.getListingOf(spec.token, serial)))).filter(Boolean)]
+      : trait
+        ? await Promise.all((trait.exact ?? trait.values.map((value) => ({ type: trait.type, value }))).map((t) => market.getListings(spec.token, { trait: t })))
+        : [await market.getListings(spec.token)];
     const listings = lists.flat().sort((a, b) => a.priceTinybar - b.priceTinybar);
 
     const results = {};
     const outcomes = new Map();
     let studied = 0;
+    let failed = 0;
     for (const listing of listings) {
       const result = await consider(orderId, listing);
       outcomes.set(listing, result);
       results[result] = (results[result] ?? 0) + 1;
       if (['skipped', 'study_failed', 'delivered', 'refunded', 'failed'].includes(result)) studied++;
+      if (['refunded', 'failed'].includes(result)) failed++;
       // The list goes from cheap to expensive, and limits affect all that follows.
       const done = ['too_expensive', 'order_inactive', 'order_filled', 'daily_limit', 'allowance_too_low', 'agent_needs_hbar', 'study_limit'];
-      if (studied >= SCAN_CANDIDATES || done.includes(result)) break;
+      if ((spec.mode === 'direct' ? failed : studied) >= SCAN_CANDIDATES || done.includes(result)) break;
     }
     if (firstTime) {
       audit.record({
@@ -241,6 +287,7 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
           cheapestHbar: listings.length ? tinybarToHbar(listings[0].priceTinybar) : null,
           withinPrice: listings.filter((l) => l.priceTinybar <= spec.maxPriceTinybar).length,
           studied,
+          direct: spec.mode === 'direct',
           results,
           maxPriceHbar: tinybarToHbar(spec.maxPriceTinybar),
           cheapest: listings.slice(0, SCAN_SHOWN).map((l) => ({
@@ -258,12 +305,17 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
   async function pollEvents() {
     const nowS = Math.floor(now() / 1000);
     const cursor = Math.max(Number(db.getKv(CURSOR) ?? nowS), nowS - MAX_CATCH_UP_S);
+    watch.checking();
     const { events, complete } = await market.getEventsSince(cursor - OVERLAP_S);
+    const restarted = !seen.size;
+    const fresh = [];
     for (const event of events) {
       const key = `${event.type}/${event.token}/${event.serial}/${event.at}/${event.priceTinybar}`;
       if (seen.has(key)) continue;
       seen.set(key, event.at);
       status.eventsSeen++;
+      // After a restart the last seconds are read twice, and they count once.
+      if (!restarted || event.at > cursor) fresh.push(event);
       if (event.type !== 'listed' && event.type !== 'price_changed') continue;
       for (const order of db.all(
         `SELECT o.id, o.account_id FROM orders o JOIN users u USING (account_id)
@@ -278,6 +330,7 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
     const latest = events.reduce((max, e) => Math.max(max, e.at), cursor);
     db.setKv(CURSOR, latest);
     for (const [key, at] of seen) if (at < latest - 2 * OVERLAP_S) seen.delete(key);
+    await watch.checked(fresh);
   }
 
   async function tick() {
@@ -295,7 +348,6 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
         if (!queues.has(order.account_id)) enqueue(order.account_id, () => scan(order.id));
       }
       status.lastPollAt = now();
-      bus.emit('checked', { at: status.lastPollAt });
       status.lastError = null;
     } catch (err) {
       status.lastError = err.message;

@@ -8,6 +8,7 @@ import { openDb } from '../db.js';
 import { createEngine } from '../engine.js';
 import { hbarToTinybar } from '../hbar.js';
 import { createPurchases } from '../purchases.js';
+import { createWatch } from '../watch.js';
 
 const TOKEN = '0.0.1236771';
 const T0 = 1_800_000_000_000;
@@ -43,7 +44,7 @@ function setup({ verdict = 'buy', listings = [], users = ['0.0.42'], spec: specE
   const now = () => time;
   const audit = createAudit({ db, chain, config, bus, now });
   const purchases = createPurchases({ db, chain, mirror: {}, market, audit, config, now });
-  const engine = createEngine({ db, market, analyst, purchases, audit, bus, config, now });
+  const engine = createEngine({ db, market, analyst, purchases, audit, watch: createWatch({ db, market, bus, config, now }), bus, config, now });
   const spec = {
     token: TOKEN, collection: 'Pins', maxPriceTinybar: hbarToTinybar(100), quantity: 1, traits: [], maxRarityRank: null,
     minDiscountPercent: 10, expiresAt: T0 + 30 * 86_400_000, ...specExtra,
@@ -74,6 +75,34 @@ test('a new listing that fits is studied, bought and recorded', async () => {
   assert.equal(s.order().status, 'completed');
   assert.ok(['study', 'funds_received', 'nft_bought', 'nft_delivered', 'order_completed'].every((t) => s.types().includes(t)));
   assert.equal(s.count('events', 'hcs_seq IS NULL'), 0);
+});
+
+test('a direct order buys what meets the conditions, without asking the AI', async () => {
+  const s = setup({ verdict: 'skip', spec: { mode: 'direct', minDiscountPercent: 0, traits: [{ type: 'Edition', values: ['Gold'] }] } });
+  s.config.limits.studiesPerUserDay = 0;
+  s.emit(listed(2, 50), listed(3, 101), listed(7, 100));
+  await s.run();
+  assert.deepEqual(s.studied, []);
+  assert.equal(s.order().status, 'completed');
+  assert.equal(s.db.get('SELECT serial FROM purchases').serial, 7);
+  const match = JSON.parse(s.db.get(`SELECT data_json FROM events WHERE type = 'match'`).data_json);
+  assert.deepEqual(match.wantedTraits, [{ type: 'Edition', values: ['Gold'], matches: true }]);
+  assert.equal(match.maxPriceHbar, 100);
+});
+
+test('a direct order takes the cheapest ones already for sale', async () => {
+  const s = setup({ listings: [50, 60, 70, 120].map((h, i) => listed(i + 1, h)), spec: { mode: 'direct', quantity: 2 } });
+  await s.run();
+  assert.deepEqual(s.db.all('SELECT serial FROM purchases ORDER BY created_at, rowid').map((p) => p.serial), [1, 2]);
+});
+
+test('an order for one NFT ignores the rest of the collection', async () => {
+  const s = setup({ listings: [listed(1, 10)], spec: { mode: 'direct', serials: [7] } });
+  await s.run();
+  s.emit(listed(5, 20), listed(7, 90));
+  await s.run();
+  assert.deepEqual(s.db.all('SELECT serial FROM purchases').map((p) => p.serial), [7]);
+  assert.ok(!s.types().includes('listing_discarded'));
 });
 
 test('listings that do not fit never reach the AI', async () => {

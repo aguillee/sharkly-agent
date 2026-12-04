@@ -16,6 +16,7 @@ import { createMarket } from './market.js';
 import { createMirror } from './mirror.js';
 import { createPurchases } from './purchases.js';
 import { createRules } from './rules.js';
+import { createWatch } from './watch.js';
 import { createShowcase } from './showcase.js';
 
 dotenv.config({ quiet: true });
@@ -48,11 +49,12 @@ const chain = config.dryRun ? createDryRunChain() : createChain({ config, mirror
 const audit = createAudit({ db, chain, config, bus });
 const purchases = createPurchases({ db, chain, mirror, market, audit, config });
 const analyst = createAnalyst({ llm, market });
-const engine = createEngine({ db, market, analyst, purchases, audit, bus, config });
+const watch = createWatch({ db, market, bus, config });
+const engine = createEngine({ db, market, analyst, purchases, audit, watch, bus, config });
 const auth = createAuth({ db, mirror, config });
 const rules = createRules({ llm, market, mirror, config });
 const showcase = createShowcase({ market, mirror });
-const app = createApp({ showcase, db, auth, rules, engine, audit, mirror, config, bus });
+const app = createApp({ showcase, db, auth, rules, engine, watch, audit, mirror, config, bus });
 
 const server = app.listen(config.port, config.host, () => {
   const mode = config.dryRun ? 'DRY RUN, no transaction is sent' : `LIVE on ${config.network}`;
