@@ -1,14 +1,18 @@
 {
   "name": "sharkly-agent",
   "version": "2.0.0-beta.1",
-  "description": "🦈 Sharkly — Hedera AI Agent that hunts the SentX NFT marketplace in natural language. Built with the Hedera Agent Kit (LangChain toolkit) + hak-sharkly-plugin. Project structure mirrors what Hedera Agent Lab exports.",
+  "description": "Sharkly: an AI agent that hunts Hedera NFTs on SentX for you, within a spending limit enforced by Hedera.",
   "type": "module",
-  "main": "server.js",
+  "main": "agent/index.js",
   "scripts": {
     "start": "node agent/index.js",
     "dev": "node --watch agent/index.js",
     "test": "node --test agent/test/*.test.js",
-    "build:plugin": "cd plugin && npm install && npm run build",
+    "read-topic": "node scripts/read-topic.js",
+    "backup": "node scripts/backup.js",
+    "build:plugin": "cd plugin && npm ci && npm run build",
+    "build:web": "cd web && npm ci && npm run build",
+    "setup": "npm run build:plugin && npm ci && npm run build:web",
     "v1": "node server.js",
     "v1:cli": "node index.js"
   },
