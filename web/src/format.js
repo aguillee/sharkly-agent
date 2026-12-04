@@ -3,7 +3,8 @@ const number = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 export const hbar = (n) => `${number.format(n)} HBAR`;
 export const plain = (n) => number.format(n);
 
-export const date = (ms) => new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' }).format(ms);
+// Orders end at the end of a day in UTC.
+export const date = (ms) => new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(ms);
 export const time = (ms) =>
   new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(ms);
 
@@ -63,9 +64,13 @@ export const PURCHASE = {
   failed: 'Not bought. No money moved',
 };
 
+/** Some collections already write the serial in the name. */
+export const nftName = ({ name, serial }) =>
+  String(name ?? '').includes(`#${serial}`) ? name : [name, `#${serial}`].filter(Boolean).join(' ');
+
 /** Timeline entries: [title, detail]. Null hides the ones that have their own card. */
 export function eventText({ type, data }) {
-  const nft = data.serial ? `${data.name ? `${data.name} ` : ''}#${data.serial}` : '';
+  const nft = data.serial ? nftName(data) : '';
   switch (type) {
     case 'rule_confirmed': return ['You confirmed the order', null];
     case 'order_paused': return ['You paused the order', null];
