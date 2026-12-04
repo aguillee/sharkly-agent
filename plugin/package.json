@@ -38,7 +38,7 @@
     "@langchain/openai": "^1.0.0",
     "dotenv": "^16.4.5",
     "langchain": "^1.0.0",
-    "zod": "^3.23.8"
+    "zod": "^4.1.0"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
