@@ -45,7 +45,7 @@ and add that block to `/etc/caddy/Caddyfile`:
 sudo systemctl reload caddy
 ```
 
-With nginx, proxy to `127.0.0.1:3000`, send `X-Forwarded-For` and set `proxy_buffering off`
+With nginx, set `client_max_body_size 7m` (photos in the chat), proxy to `127.0.0.1:3000`, send `X-Forwarded-For` and set `proxy_buffering off`
 for `/api/live`. Keep the port closed to the internet.
 
 ## 4. Go live
