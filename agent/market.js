@@ -223,6 +223,26 @@ export function createMarket({ sentx, mirror, now = Date.now }) {
       return null;
     },
 
+    /**
+     * NFTs from all over the collection, until `enough` of them pass `has`. The pages
+     * are read from far apart to near, so a small sample is already a varied one.
+     */
+    async getNftSample(token, { has, enough, maxPages = 30 }) {
+      const read = async (page) => {
+        const { nfts = [] } = await sentx.getTokenNfts({ token, sortBy: 'serial', sortDirection: 'ASC', limit: PAGE, page });
+        return nfts.map((n) => ({ serial: n.serialId, image: n.image, attributes: (n.attributes ?? []).map((a) => ({ type: a.trait_type, value: String(a.value) })) }));
+      };
+      const supply = (await market.getCollection(token))?.supply ?? num((await mirror.getToken(token))?.total_supply) ?? PAGE;
+      const total = Math.max(1, Math.ceil(supply / PAGE));
+      const step = [7, 11, 13, 17].find((n) => total % n) ?? 1;
+      const order = Array.from({ length: total }, (_, i) => ((i * step) % total) + 1).slice(0, maxPages);
+      const found = [];
+      for (let i = 0; i < order.length && found.filter(has).length < enough; i += 4) {
+        found.push(...(await Promise.all(order.slice(i, i + 4).map(read))).flat());
+      }
+      return found;
+    },
+
     async getOffers(token, serial) {
       const res = await sentx.getOffers({ token, serialId: serial, statusFilterTypeId: 1, limit: 50 });
       return (res.response ?? [])

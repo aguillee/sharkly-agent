@@ -131,7 +131,10 @@ test('pictures are only fetched from known hosts', async () => {
   assert.equal(await loadImage('https://evil-arweave.net/a.png', { fetchImpl }), null);
   assert.deepEqual(visited, []);
   assert.equal(await loadImage('ar://abc', { fetchImpl }), null);
-  assert.deepEqual(visited, ['https://arweave.net/abc']);
+  assert.deepEqual(visited, []);
+  const id = 'a'.repeat(43);
+  assert.equal(await loadImage(`ar://${id}`, { fetchImpl }), null);
+  assert.deepEqual(visited, [`https://arweave.net/${id}`, `https://ar-io.dev/${id}`]);
   const png = async () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } });
   assert.equal((await loadImage('ipfs://x/a.png', { fetchImpl: png })).source.data, 'AQID');
 });

@@ -43,6 +43,7 @@
     "express": "^5.3.0",
     "hak-sharkly-plugin": "file:./plugin",
     "langchain": "^1.0.0",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   }
 }
