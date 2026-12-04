@@ -191,8 +191,9 @@ function landing() {
         h('div', {},
           h('h1', {}, 'Say which NFT you want and Sharkly hunts it for you'),
           h('p', { class: 'lead' }, 'It watches SentX day and night, studies every NFT that fits your rule and buys it only when the price makes sense. You see each reason behind each decision.'),
-          button('Connect your wallet', signIn, { kind: 'primary large', name: 'connect' }),
-          h('p', { class: 'small' }, 'Connecting asks for a signature. It is free and moves no funds.'),
+          state.settings.signInOpen
+            ? [button('Connect your wallet', signIn, { kind: 'primary large', name: 'connect' }), h('p', { class: 'small' }, 'Connecting asks for a signature. It is free and moves no funds.')]
+            : h('p', { class: 'soon' }, 'Opening soon'),
           notice(),
         ),
         h('figure', { class: 'sample' },
@@ -497,7 +498,7 @@ function render() {
 try {
   state.settings = await get('/config');
   await loadPanel().catch((err) => {
-    if (err.status !== 401) throw err;
+    if (![401, 403].includes(err.status)) throw err;
   });
   render();
 } catch (err) {

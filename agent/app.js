@@ -153,6 +153,7 @@ export function createApp({ db, auth, rules, engine, audit, mirror, config, bus,
       agentAccountId: config.agentAccountId,
       walletConnectProjectId: config.walletConnectProjectId,
       dryRun: config.dryRun,
+      signInOpen: config.signInOpen !== false,
       model: config.model,
       limits: {
         perPurchaseHbar: tinybarToHbar(config.limits.perPurchaseTinybar),
@@ -166,6 +167,11 @@ export function createApp({ db, auth, rules, engine, audit, mirror, config, bus,
     const { lastPollAt, lastError } = engine.status;
     const healthy = lastPollAt !== null && now() - lastPollAt < Math.max(120_000, config.pollMs * 4);
     res.status(healthy ? 200 : 503).json({ healthy, lastPollAt, lastError: lastError ? 'see server log' : null });
+  });
+
+  api.use((req, res, next) => {
+    if (config.signInOpen === false) throw new HttpError(403, 'Sharkly is not open yet.');
+    next();
   });
 
   api.post('/auth/challenge', (req, res) => {

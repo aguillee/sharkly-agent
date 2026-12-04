@@ -176,3 +176,4 @@ details > p, details > ul { margin-top: 10px; font-size: 0.9375rem; }
   .timeline li { grid-template-columns: 1fr; gap: 2px; }
   .summary > div { grid-template-columns: 1fr; gap: 0; }
 }
+.soon { display: inline-block; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--line); font-weight: 600; }

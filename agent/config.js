@@ -55,6 +55,8 @@ export function loadConfig(env = process.env) {
     // Two files, so an order confirmed in simulation can never spend real HBAR.
     dbPath: env.DB_PATH || (dryRun ? 'data/simulation.db' : 'data/sharkly.db'),
     masterKey: Buffer.from(env.MASTER_KEY, 'hex'),
+    // SIGN_IN=closed shows the website and lets nobody in.
+    signInOpen: env.SIGN_IN !== 'closed',
     walletConnectProjectId: env.WALLETCONNECT_PROJECT_ID || '',
     model: env.LLM_MODEL || 'claude-opus-5-5',
     anthropicApiKey: env.ANTHROPIC_API_KEY,

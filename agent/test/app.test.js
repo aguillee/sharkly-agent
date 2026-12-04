@@ -7,12 +7,13 @@ import { newKey, sha256, wrapKey } from '../crypto.js';
 import { createAuth } from '../auth.js';
 import { openDb } from '../db.js';
 
-async function setup(t) {
+async function setup(t, extra = {}) {
   const db = openDb(':memory:');
   const bus = new EventEmitter();
   const config = {
     network: 'mainnet', publicUrl: 'http://localhost:3000', agentAccountId: '0.0.1001', dryRun: true, pollMs: 15_000, model: 'm',
     masterKey: newKey(), walletConnectProjectId: 'p', limits: { perPurchaseTinybar: 2e10, perDayTinybar: 3e10, activeOrdersPerUser: 2 },
+    ...extra,
   };
   const scans = [];
   const spec = { token: '0.0.7', collection: 'Pins', maxPriceTinybar: 9e9, quantity: 1, traits: [], expiresAt: Date.now() + 1e9 };
@@ -49,6 +50,16 @@ test('without a session there is only login and public settings', async (t) => {
   const get = (path) => fetch(`http://localhost:${port}/api${path}`).then((r) => r.status);
   assert.equal(await get('/config'), 200);
   for (const path of ['/me', '/orders', '/orders/x', '/live', '/audit/key', '/audit/verify']) assert.equal(await get(path), 401, path);
+});
+
+test('while sign-in is closed nobody gets in, not even with an old session', async (t) => {
+  const { session, port } = await setup(t, { signInOpen: false });
+  const call = session('0.0.42');
+  assert.equal((await call('/config')).body.signInOpen, false);
+  assert.equal((await call('/me')).status, 403);
+  assert.equal((await call('/orders/interpret', say('x'))).status, 403);
+  const res = await fetch(`http://localhost:${port}/api/auth/challenge`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"accountId":"0.0.42"}' });
+  assert.equal(res.status, 403);
 });
 
 test('nothing runs until the user confirms, and only once', async (t) => {
