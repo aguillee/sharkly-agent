@@ -89,6 +89,13 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS events_account ON events(account_id, id);
 CREATE INDEX IF NOT EXISTS events_pending ON events(hcs_seq) WHERE hcs_seq IS NULL;
+CREATE TABLE IF NOT EXISTS watch (
+  hour   INTEGER NOT NULL,
+  token  TEXT NOT NULL,
+  checks INTEGER NOT NULL DEFAULT 0,
+  events INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (hour, token)
+);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
