@@ -1,6 +1,6 @@
 import { get, post } from './api.js';
 import { h, link } from './dom.js';
-import { ago, date, decisionText, eventText, hbar, imageUrl, plain, PURCHASE, time, TOOLS, WAITING } from './format.js';
+import { ago, date, decisionText, eventText, hbar, imageUrl, nftName, plain, PURCHASE, time, TOOLS, WAITING } from './format.js';
 
 const root = document.getElementById('app');
 const state = {
@@ -185,7 +185,7 @@ function landing() {
     h('main', {},
       h('section', { class: 'hero' },
         h('div', {},
-          h('h1', {}, 'Say which NFT you want. Sharkly hunts it for you.'),
+          h('h1', {}, 'Say which NFT you want and Sharkly hunts it for you'),
           h('p', { class: 'lead' }, 'It watches SentX day and night, studies every NFT that fits your rule and buys it only when the price makes sense. You see each reason behind each decision.'),
           button('Connect your wallet', signIn, { kind: 'primary large', name: 'connect' }),
           h('p', { class: 'small' }, 'Connecting asks for a signature. It is free and moves no funds.'),
@@ -238,6 +238,13 @@ function topBar() {
 }
 
 function allowanceCard() {
+  // A real permission has no place in a simulation, so do not offer to sign one.
+  if (state.settings.dryRun) {
+    return h('section', { class: 'card' },
+      h('h2', {}, 'Spending limit'),
+      h('p', { class: 'small' }, 'In simulation mode there is nothing to sign. Live, you choose here the most Sharkly may spend.'),
+    );
+  }
   const { allowance } = state.me;
   const remaining = allowance?.remainingHbar ?? 0;
   const input = h('input', { id: 'amount', type: 'number', min: '1', step: '1', value: String(remaining > 0 && remaining < 1e6 ? Math.ceil(remaining) : 200), inputMode: 'numeric' });
@@ -364,7 +371,7 @@ function studyCard(s, openIds) {
     h('div', { class: 'study-head' },
       src ? h('img', { src, alt: '', width: 72, height: 72, loading: 'lazy', onError: (e) => e.target.replaceWith(h('div', { class: 'no-image' })) }) : h('div', { class: 'no-image' }),
       h('div', {},
-        h('h3', {}, `${s.name && !String(s.name).includes(`#${s.serial}`) ? `${s.name} ` : s.name ? '' : ''}${String(s.name ?? '').includes(`#${s.serial}`) ? s.name : `#${s.serial}`}`),
+        h('h3', {}, nftName(s)),
         h('p', { class: 'small' }, `${hbar(s.priceHbar)}, ${ago(s.createdAt)}`),
         h('p', { class: `outcome ${running ? 'running' : s.verdict ?? 'failed'}` }, outcome),
       ),
@@ -439,7 +446,9 @@ function historyCard() {
     h('h2', {}, 'Your history on Hedera'),
     h('p', { class: 'small' }, published
       ? ['Everything Sharkly does for you is written, encrypted, in ', link(explorer('topic', me.topicId), `topic ${me.topicId}`), '.']
-      : 'Your encrypted record is created with your first order.'),
+      : state.settings.dryRun
+        ? 'In simulation mode nothing is written on Hedera.'
+        : 'Your encrypted record is created with your first order.'),
     published && h('div', { class: 'row' },
       button('Check it', checkHistory, { name: 'verify' }),
       h('a', { class: 'button quiet', href: '/api/audit/key', download: '' }, 'Download my key'),
