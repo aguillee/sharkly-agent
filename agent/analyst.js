@@ -3,12 +3,11 @@
 
 import { z } from 'zod';
 import { hbarToTinybar, tinybarToHbar } from './hbar.js';
-import { findTraits, sameTrait } from './traits.js';
-import { listingDepth, summarizeSales, tradingPatterns } from './stats.js';
+import { saleFigures, traitMarket } from './research.js';
+import { listingDepth } from './stats.js';
 
 /** The conservative value already leaves room for doubt, so this only stops blind guesses. */
 export const MIN_CONFIDENCE = 50;
-const TRAIT_SALES = 60;
 
 const Study = z.object({
   findings: z
@@ -82,33 +81,12 @@ export function createAnalyst({ llm, market, now = Date.now }) {
         get_recent_sales: {
           description: 'Recent HBAR sales of the collection: price statistics by period, the latest sales, and signs of artificial trading.',
           input: z.object({ why }),
-          run: async () => {
-            const list = await sales();
-            return { summary: summarizeSales(list, now()), patterns: tradingPatterns(list), latest: list.slice(0, 20) };
-          },
+          run: async () => saleFigures(await sales(), now()),
         },
         get_trait_market: {
           description: 'One trait value: how many NFTs have it, how many are listed, its listed floor, its trait offer, and the real recent sales of NFTs with it.',
           input: z.object({ why, type: z.string(), value: z.string() }),
-          run: async ({ type, value }) => {
-            const [trait, ...variants] = findTraits(await market.getTraits(token), type, value);
-            if (!trait) throw new Error(`There is no trait "${type}: ${value}" in this collection`);
-            const recent = (await sales()).slice(0, TRAIT_SALES);
-            const withTrait = [];
-            for (const sale of recent) {
-              const nft = await market.getNft(token, sale.serial);
-              if (nft?.attributes.some((a) => sameTrait(a.type, type) && sameTrait(a.value, value))) withTrait.push(sale);
-            }
-            return {
-              ...trait,
-              image: undefined,
-              ...(variants.length ? { sameTraitWrittenDifferently: variants.map(({ image, ...v }) => v) } : {}),
-              salesChecked: recent.length,
-              salesWithThisTrait: withTrait.length,
-              summary: summarizeSales(withTrait, now()).allLoaded,
-              latest: withTrait.slice(0, 10),
-            };
-          },
+          run: async ({ type, value }) => traitMarket(market, { token, type, value, sales: await sales(), now: now() }),
         },
         get_listing_depth: {
           description: 'The cheapest listings of the collection and how many sit at or near this price. Optionally only those with one trait.',
