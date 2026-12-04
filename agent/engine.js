@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { decide } from './analyst.js';
 import { quickReject, traitReject } from './filter.js';
+import { sameTrait } from './traits.js';
 import { tinybarToHbar } from './hbar.js';
 
 const CURSOR = 'events_cursor';
@@ -16,6 +17,9 @@ const MAX_CATCH_UP_S = 24 * 3600;
 const RESCAN_MS = 30 * 60_000;
 /** How many of the cheapest matching listings a scan sends to study. */
 const SCAN_CANDIDATES = 3;
+/** Reasons worth telling: the NFT was in the right collection and did not fit. */
+const DISCARDED = ['too_expensive', 'not_hbar', 'traits_do_not_match', 'not_rare_enough', 'unknown_traits'];
+const DISCARDED_PER_DAY = 100;
 
 export function createEngine({ db, market, mirror, analyst, purchases, audit, bus, config, now = Date.now }) {
   const seen = new Map();
@@ -99,6 +103,39 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
     const id = purchases.create({ order, study });
     const purchase = await purchases.run(id);
     return purchase.state;
+  }
+
+  /** A new listing for one order. If it does not fit, the user sees which one it was and why. */
+  async function considerNew(orderId, event) {
+    const reason = await consider(orderId, event);
+    if (!DISCARDED.includes(reason)) return;
+    const order = db.get('SELECT * FROM orders WHERE id = ?', orderId);
+    const spec = JSON.parse(order.spec_json);
+    const priceHbar = event.priceTinybar === null ? null : tinybarToHbar(event.priceTinybar);
+    const { n, repeated } = db.get(
+      `SELECT COUNT(*) n, SUM(json_extract(data_json, '$.serial') = ? AND json_extract(data_json, '$.priceHbar') IS ?) repeated
+       FROM events WHERE order_id = ? AND type = 'listing_discarded' AND created_at > ?`,
+      event.serial, priceHbar, orderId, now() - DAY_MS,
+    );
+    if (repeated || n >= DISCARDED_PER_DAY) return;
+    const nft = await market.getNft(event.token, event.serial).catch(() => null);
+    const wrong = reason === 'traits_do_not_match' && spec.traits.find((t) => traitReject({ traits: [t], maxRarityRank: null }, nft));
+    audit.record({
+      accountId: order.account_id,
+      orderId,
+      type: 'listing_discarded',
+      data: {
+        token: event.token,
+        serial: event.serial,
+        name: event.name ?? nft?.name ?? null,
+        image: nft?.image ?? null,
+        priceHbar,
+        reason,
+        ...(reason === 'too_expensive' ? { maxPriceHbar: tinybarToHbar(spec.maxPriceTinybar) } : {}),
+        ...(reason === 'not_rare_enough' ? { rank: nft?.rarityRank ?? null, maxRank: spec.maxRarityRank } : {}),
+        ...(wrong ? { trait: { type: wrong.type, wanted: wrong.values, has: nft.attributes.find((a) => sameTrait(a.type, wrong.type))?.value ?? null } } : {}),
+      },
+    });
   }
 
   async function studyListing(order, spec, listing) {
@@ -212,7 +249,7 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
          WHERE o.status = 'active' AND o.token = ? AND u.stopped = 0 ORDER BY o.confirmed_at`,
         event.token,
       )) {
-        enqueue(order.account_id, () => consider(order.id, event));
+        enqueue(order.account_id, () => considerNew(order.id, event));
       }
     }
     // Too many events to read at once: the scan of current listings covers the gap.
@@ -237,6 +274,7 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
         if (!queues.has(order.account_id)) enqueue(order.account_id, () => scan(order.id));
       }
       status.lastPollAt = now();
+      bus.emit('checked', { at: status.lastPollAt });
       status.lastError = null;
     } catch (err) {
       status.lastError = err.message;

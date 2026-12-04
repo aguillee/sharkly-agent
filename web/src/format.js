@@ -75,6 +75,20 @@ export const PURCHASE = {
 export const nftName = ({ name, serial }) =>
   String(name ?? '').includes(`#${serial}`) ? name : [name, `#${serial}`].filter(Boolean).join(' ');
 
+/** "camiseta_santuario" reads better as "camiseta santuario". */
+export const readable = (text) => String(text).replace(/_/g, ' ');
+
+export function discardText({ reason, trait, maxPriceHbar, rank, maxRank }) {
+  switch (reason) {
+    case 'traits_do_not_match':
+      return `${readable(trait.type)} is “${readable(trait.has ?? 'none')}” and you asked for “${trait.wanted.map(readable).join('” or “')}”`;
+    case 'too_expensive': return `Above your maximum of ${hbar(maxPriceHbar)}`;
+    case 'not_rare_enough': return rank ? `Its rarity rank is ${plain(rank)} and you asked for ${plain(maxRank)} or rarer` : 'SentX has no rarity rank for it';
+    case 'not_hbar': return 'It is sold in another token';
+    default: return 'SentX has no traits for it yet';
+  }
+}
+
 /** Timeline entries: [title, detail]. Null hides the ones that have their own card. */
 export function eventText({ type, data }) {
   const nft = data.serial ? nftName(data) : '';
@@ -93,6 +107,7 @@ export function eventText({ type, data }) {
         `Looked at ${data.listings} NFTs already for sale`,
         data.listings ? `The cheapest costs ${hbar(data.cheapestHbar)}. ${data.withinPrice} within your price, ${data.studied} studied.` : 'None for sale right now.',
       ];
+    case 'listing_discarded': return [`Saw ${nft}${data.priceHbar === null ? '' : ` at ${hbar(data.priceHbar)}`} and left it`, discardText(data)];
     case 'study': return [`Studied ${nft} at ${hbar(data.priceHbar)}`, data.headline];
     case 'funds_received': return [`Took ${hbar(data.priceHbar)} from your allowance for ${nft}`, null];
     case 'nft_bought': return [`Bought ${nft} on SentX`, null];

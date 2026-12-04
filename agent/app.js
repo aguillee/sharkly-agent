@@ -387,9 +387,13 @@ export function createApp({ showcase, db, auth, rules, engine, audit, mirror, co
     };
     const handlers = { live: send('live'), event: send('event'), published: send('published'), reading: send('reading') };
     for (const [name, handler] of Object.entries(handlers)) bus.on(name, handler);
+    const checked = ({ at }) => res.write(`event: checked\ndata: {"at":${at}}\n\n`);
+    if (engine.status.lastPollAt) checked({ at: engine.status.lastPollAt });
+    bus.on('checked', checked);
     const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
     req.on('close', () => {
       clearInterval(ping);
+      bus.off('checked', checked);
       for (const [name, handler] of Object.entries(handlers)) bus.off(name, handler);
     });
   });

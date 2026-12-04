@@ -312,3 +312,5 @@ blockquote { white-space: pre-line; color: var(--soft); overflow-wrap: anywhere;
 @media (prefers-reduced-motion: reduce) {
   *, *::after { animation: none !important; }
 }
+.discarded .picture { opacity: 0.55; }
+.reason { display: block; margin-top: 4px; }

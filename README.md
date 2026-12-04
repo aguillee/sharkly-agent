@@ -30,7 +30,7 @@ All the rest was built during this event, from 4 December 2026:
 | Record | Only the purchase itself | Every thought and action on HCS, encrypted per user |
 | If something fails | Not handled | Saved steps, checks on the mirror node and automatic refund |
 | Asking | Exact names only | Words, typos or photos. It shows pictures so you can confirm |
-| Tests | None | 72 |
+| Tests | None | 73 |
 
 **Reused from v1:** the SentX client inside [`plugin/`](plugin), the 22-tool Hedera Agent Kit plugin
 and the logo. During the event the plugin only got a build fix and two corrected SentX parameters.

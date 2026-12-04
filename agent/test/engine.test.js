@@ -83,6 +83,18 @@ test('listings that do not fit never reach the AI', async () => {
   assert.deepEqual(s.studied, []);
 });
 
+test('a new listing that does not fit is shown with its reason, once', async () => {
+  const s = setup({ spec: { traits: [{ type: 'Edition', values: ['Gold'] }] } });
+  s.emit(listed(1, 101), listed(2, 50), listed(3, 50, { token: '0.0.5' }));
+  await s.run();
+  s.emit(listed(2, 50, { at: T0 / 1000 + 9 }));
+  await s.run();
+  const shown = s.db.all(`SELECT data_json FROM events WHERE type = 'listing_discarded' ORDER BY id`).map((e) => JSON.parse(e.data_json));
+  assert.deepEqual(shown.map((d) => [d.serial, d.reason]), [[1, 'too_expensive'], [2, 'traits_do_not_match']]);
+  assert.equal(shown[0].maxPriceHbar, 100);
+  assert.deepEqual(shown[1].trait, { type: 'Edition', wanted: ['Gold'], has: 'Classic' });
+});
+
 test('the same listing is studied once, and again only if its price changes', async () => {
   const s = setup({ verdict: 'skip' });
   s.emit(listed(7, 90));

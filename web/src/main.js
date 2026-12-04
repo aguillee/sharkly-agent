@@ -1,6 +1,6 @@
 import { get, post } from './api.js';
 import { h, link } from './dom.js';
-import { ago, date, decisionText, eventText, hbar, nftName, plain, PURCHASE, readingText, time, TOOLS, WAITING } from './format.js';
+import { ago, date, decisionText, discardText, eventText, hbar, nftName, plain, PURCHASE, readable, readingText, time, TOOLS, WAITING } from './format.js';
 import { icon } from './icons.js';
 import { landing } from './landing.js';
 import { photoSrc, pictureFiles, readPhoto } from './photos.js';
@@ -208,6 +208,10 @@ function openLive() {
     }, 400);
   };
   for (const name of ['live', 'event', 'published']) live.addEventListener(name, refreshSoon);
+  live.addEventListener('checked', (e) => {
+    state.checkedAt = JSON.parse(e.data).at;
+    showChecked();
+  });
   live.addEventListener('reading', (e) => {
     const c = state.composer;
     const text = readingText(JSON.parse(e.data));
@@ -216,6 +220,15 @@ function openLive() {
     render();
   });
 }
+
+/** The only part of the page that changes every second. */
+function showChecked() {
+  const el = document.getElementById('checked');
+  if (!el || !state.checkedAt) return;
+  const seconds = Math.max(0, Math.round((Date.now() - state.checkedAt) / 1000));
+  el.textContent = seconds < 120 ? `Checked SentX ${seconds} s ago` : 'Reconnecting with SentX';
+}
+setInterval(showChecked, 1000);
 
 // ── Views ────────────────────────────────────────────────────────
 
@@ -244,8 +257,6 @@ function topBar() {
 
 // ── Chat ─────────────────────────────────────────────────────────
 
-/** "camiseta_santuario" reads better as "camiseta santuario". */
-const readable = (text) => text.replace(/_/g, ' ');
 const traitText = (t) => readable(`${t.type}: ${t.values.join(' or ')}`);
 
 function facts(spec) {
@@ -386,10 +397,10 @@ function historyCard() {
   return h('section', { class: 'card' },
     h('h2', {}, 'Your record on Hedera'),
     h('p', { class: 'figure' }, published ? link(explorer('topic', me.topicId), me.topicId) : 'No record yet'),
-    h('p', { class: 'small' }, published ? 'Every step and every reason, encrypted with your key' : state.settings.dryRun ? 'A simulation writes nothing on Hedera' : 'Created with your first order'),
+    h('p', { class: 'small' }, published ? 'Every step and every reason, encrypted' : state.settings.dryRun ? 'A simulation writes nothing on Hedera' : 'Created with your first order'),
     published && h('div', { class: 'row' },
       button('Check it', checkHistory, { name: 'verify' }),
-      h('a', { class: 'button quiet', href: '/api/audit/key', download: '' }, 'Download key'),
+      h('a', { class: 'button quiet', href: '/api/audit/key', download: '', title: 'Opens this history without Sharkly. It cannot move funds and has nothing to do with your wallet. Keep it to yourself.' }, 'Save my reading key'),
     ),
   );
 }
@@ -465,6 +476,12 @@ function studyCard(s) {
   ));
 }
 
+const discardedCard = (d) =>
+  h('li', { class: 'discarded' },
+    h('span', { class: 'study-picture' }, picture(d.image, '', 500), h('span', { class: 'verdict' }, icon('x', 14), 'Does not fit')),
+    h('span', { class: 'study-line' }, h('span', { class: 'study-name' }, nftName(d)), d.priceHbar !== null && h('span', { class: 'study-price' }, hbar(d.priceHbar))),
+    h('span', { class: 'small reason' }, discardText(d)));
+
 function studyDialog(s) {
   const r = s.result ?? {};
   const running = s.status === 'running';
@@ -521,12 +538,16 @@ function detailView() {
   const { order, studies, events } = state.detail;
   const { spec } = order;
   const live = ['active', 'paused'].includes(order.status);
+  const seen = [
+    ...studies.map((s) => ({ at: s.createdAt, card: studyCard(s) })),
+    ...events.filter((e) => e.type === 'listing_discarded').map((e) => ({ at: e.at, card: discardedCard(e.data) })),
+  ].sort((a, b) => b.at - a.at);
   const hunting = order.status === 'active' && !state.me.stopped && !order.waitingFor;
   return [
     h('section', { class: 'hunt' },
       h('div', { class: hunting ? 'hunt-cover scanning' : 'hunt-cover' }, picture(coverOf(spec), spec.collection, 900)),
       h('div', { class: 'hunt-body' },
-        h('div', { class: 'hunt-head' }, statusTag(order), h('span', { class: 'small' }, `${order.bought} of ${spec.quantity} bought`)),
+        h('div', { class: 'hunt-head' }, statusTag(order), h('span', { class: 'small' }, `${order.bought} of ${spec.quantity} bought`), hunting && h('span', { class: 'small', id: 'checked' })),
         h('h1', {}, link(explorer('token', spec.token), spec.collection)),
         h('blockquote', {}, order.rule),
         order.waitingFor && h('p', { class: 'notice warn' }, WAITING[order.waitingFor] ?? order.waitingFor),
@@ -539,10 +560,10 @@ function detailView() {
       ),
     ),
     h('section', {},
-      h('h2', {}, 'NFTs studied'),
-      studies.length === 0
-        ? h('p', { class: 'nothing' }, live ? 'None fits your rule yet. Sharkly checks the market every 15 seconds, and each NFT it studies will appear here.' : 'No NFT fitted this rule')
-        : h('ul', { class: 'grid' }, studies.map(studyCard)),
+      h('h2', {}, 'NFTs it has seen'),
+      seen.length === 0
+        ? h('p', { class: 'nothing' }, live ? 'Nothing new for sale yet. Every NFT of this collection that goes on sale will appear here, with what Sharkly did and why.' : 'No NFT fitted this rule')
+        : h('ul', { class: 'grid' }, seen.map((x) => x.card)),
     ),
     h('section', {}, h('h2', {}, 'Activity'), timeline(events)),
   ];
@@ -597,6 +618,7 @@ function render() {
     talk.scrollTop = length === talkLength || !length ? (talkTop ?? 0) : answer ? answer.offsetTop - talk.offsetTop - 12 : talk.scrollHeight;
     talkLength = length;
   }
+  showChecked();
   if (focus) {
     const el = document.getElementById(focus.id);
     el?.focus({ preventScroll: true });
