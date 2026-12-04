@@ -66,6 +66,7 @@ export function loadConfig(env = process.env) {
       perPurchaseTinybar: hbarToTinybar(positive(env, 'MAX_HBAR_PER_PURCHASE', 200)),
       perDayTinybar: hbarToTinybar(positive(env, 'MAX_HBAR_PER_USER_DAY', 300)),
       studiesPerUserDay: positive(env, 'MAX_STUDIES_PER_USER_DAY', 30),
+      studiesPerDay: positive(env, 'MAX_STUDIES_PER_DAY', 300),
       activeOrdersPerUser: positive(env, 'MAX_ACTIVE_ORDERS_PER_USER', 5),
       maxOrderDays: 90,
     },

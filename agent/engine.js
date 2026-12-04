@@ -1,0 +1,272 @@
+// The watcher. One market-wide query serves every user; only listings that match
+// a confirmed order reach the AI, and only approved studies reach a purchase.
+
+import { randomUUID } from 'node:crypto';
+import { decide } from './analyst.js';
+import { quickReject, traitReject } from './filter.js';
+import { tinybarToHbar } from './hbar.js';
+
+const CURSOR = 'events_cursor';
+const DAY_MS = 86_400_000;
+/** SentX can publish an event a little late, so every query looks back a bit. */
+const OVERLAP_S = 120;
+/** After a long stop, the scan of current listings replaces the old events. */
+const MAX_CATCH_UP_S = 24 * 3600;
+/** Repeats the scan of current listings, in case an event was missed. */
+const RESCAN_MS = 30 * 60_000;
+/** How many of the cheapest matching listings a scan sends to study. */
+const SCAN_CANDIDATES = 3;
+
+export function createEngine({ db, market, mirror, analyst, purchases, audit, bus, config, now = Date.now }) {
+  const seen = new Map();
+  const queues = new Map();
+  const status = { lastPollAt: null, lastError: null, eventsSeen: 0 };
+  let timer = null;
+  let stopping = false;
+
+  /** Work of the same user runs one by one, so limits are always up to date. */
+  function enqueue(accountId, job) {
+    const previous = queues.get(accountId) ?? Promise.resolve();
+    const next = previous.then(job).catch((err) => console.error(`[engine] ${accountId}: ${err.stack ?? err}`));
+    queues.set(accountId, next);
+    next.then(() => queues.get(accountId) === next && queues.delete(accountId));
+    return next;
+  }
+
+  const activeOrder = (id) =>
+    db.get(
+      `SELECT o.* FROM orders o JOIN users u USING (account_id) WHERE o.id = ? AND o.status = 'active' AND u.stopped = 0`,
+      id,
+    );
+
+  function setNote(order, note) {
+    if (order.status_note === note) return;
+    db.run('UPDATE orders SET status_note = ? WHERE id = ?', note, order.id);
+    if (note) audit.record({ accountId: order.account_id, orderId: order.id, type: 'order_waiting', data: { reason: note } });
+  }
+
+  function expireOrders() {
+    for (const order of db.all(`SELECT * FROM orders WHERE status IN ('active','paused') AND expires_at <= ?`, now())) {
+      db.run(`UPDATE orders SET status = 'expired' WHERE id = ?`, order.id);
+      audit.record({ accountId: order.account_id, orderId: order.id, type: 'order_expired' });
+    }
+  }
+
+  /** Full path of one listing for one order. Returns what happened, for the scan summary. */
+  async function consider(orderId, listing) {
+    const order = activeOrder(orderId);
+    if (!order) return 'order_inactive';
+    const spec = JSON.parse(order.spec_json);
+
+    const quick = quickReject(spec, listing, now());
+    if (quick) return quick;
+    if (spec.traits.length || spec.maxRarityRank !== null) {
+      const mismatch = traitReject(spec, await market.getNft(listing.token, listing.serial));
+      if (mismatch) return mismatch;
+    }
+    const known = db.get(
+      'SELECT * FROM studies WHERE order_id = ? AND token = ? AND serial = ? AND price_tb = ?',
+      order.id, listing.token, listing.serial, listing.priceTinybar,
+    );
+    if (known && known.status !== 'failed') return 'already_studied';
+
+    const blocked = await purchases.blockedBy(order, listing.priceTinybar);
+    if (blocked) {
+      setNote(order, blocked);
+      return blocked;
+    }
+    const { n } = db.get('SELECT COUNT(*) n FROM studies WHERE account_id = ? AND created_at > ?', order.account_id, now() - DAY_MS);
+    const everyone = db.get('SELECT COUNT(*) n FROM studies WHERE created_at > ?', now() - DAY_MS).n;
+    if (n >= config.limits.studiesPerUserDay || everyone >= config.limits.studiesPerDay) {
+      setNote(order, 'study_limit');
+      return 'study_limit';
+    }
+    setNote(order, null);
+
+    // A failed study left no purchase behind, so it can be repeated.
+    if (known) db.run('DELETE FROM studies WHERE id = ?', known.id);
+    const study = await studyListing(order, spec, listing);
+    if (!study) return 'study_failed';
+    if (!study.decision.buy) return 'skipped';
+
+    // The study takes a while: check again that nothing changed for the user.
+    const current = activeOrder(orderId);
+    const blockedNow = current ? await purchases.blockedBy(current, listing.priceTinybar) : 'order_inactive';
+    if (blockedNow) {
+      audit.record({ accountId: order.account_id, orderId, studyId: study.id, type: 'purchase_cancelled', data: { reason: blockedNow } });
+      return blockedNow;
+    }
+    const id = purchases.create({ order, study });
+    const purchase = await purchases.run(id);
+    return purchase.state;
+  }
+
+  async function studyListing(order, spec, listing) {
+    const study = {
+      id: randomUUID(),
+      order_id: order.id,
+      account_id: order.account_id,
+      token: listing.token,
+      serial: listing.serial,
+      price_tb: listing.priceTinybar,
+      name: listing.name,
+      image: listing.image ?? (await market.getNft(listing.token, listing.serial).catch(() => null))?.image ?? null,
+      status: 'running',
+      created_at: now(),
+    };
+    db.insert('studies', study);
+    const base = {
+      token: study.token,
+      serial: study.serial,
+      name: study.name,
+      priceHbar: tinybarToHbar(study.price_tb),
+      collection: spec.collection,
+    };
+    const notify = (type, data) => bus.emit('live', { accountId: order.account_id, orderId: order.id, studyId: study.id, type, data });
+    notify('study_started', base);
+
+    const steps = [];
+    try {
+      const result = await analyst.study({
+        spec,
+        ruleText: order.rule_text,
+        listing,
+        onStep: ({ tool, why, input, error }) => {
+          const step = { tool, why, ...(Object.keys(input).length ? { input } : {}), ...(error ? { error } : {}) };
+          steps.push(step);
+          db.run('UPDATE studies SET result_json = ? WHERE id = ?', JSON.stringify({ steps }), study.id);
+          notify('study_step', step);
+        },
+      });
+      const { usage, ...conclusion } = result;
+      const decision = decide({ study: result, spec, listing });
+      const record = { ...base, steps, ...conclusion, decision };
+      db.run(
+        `UPDATE studies SET status = 'done', verdict = ?, result_json = ? WHERE id = ?`,
+        decision.buy ? 'buy' : 'skip',
+        JSON.stringify(record),
+        study.id,
+      );
+      audit.record({ accountId: order.account_id, orderId: order.id, studyId: study.id, type: 'study', data: record });
+      return { ...study, decision };
+    } catch (err) {
+      console.error(`[engine] study ${study.id} failed: ${err.message}`);
+      db.run(`UPDATE studies SET status = 'failed', result_json = ? WHERE id = ?`, JSON.stringify({ steps, error: 'study_failed' }), study.id);
+      notify('study_failed', base);
+      return null;
+    }
+  }
+
+  /** Looks at what is already listed for an order, cheapest first. */
+  async function scan(orderId) {
+    const order = activeOrder(orderId);
+    if (!order) return;
+    const spec = JSON.parse(order.spec_json);
+    const firstTime = !order.scanned;
+    db.run('UPDATE orders SET scanned = ? WHERE id = ?', now(), orderId);
+
+    const [trait] = spec.traits;
+    const lists = trait
+      ? await Promise.all(trait.values.map((value) => market.getListings(spec.token, { trait: { type: trait.type, value } })))
+      : [await market.getListings(spec.token)];
+    const listings = lists.flat().sort((a, b) => a.priceTinybar - b.priceTinybar);
+
+    const results = {};
+    let studied = 0;
+    for (const listing of listings) {
+      const result = await consider(orderId, listing);
+      results[result] = (results[result] ?? 0) + 1;
+      if (['skipped', 'study_failed', 'delivered', 'refunded', 'failed'].includes(result)) studied++;
+      // The list goes from cheap to expensive, and limits affect all that follows.
+      const done = ['too_expensive', 'order_inactive', 'order_filled', 'daily_limit', 'allowance_too_low', 'agent_needs_hbar', 'study_limit'];
+      if (studied >= SCAN_CANDIDATES || done.includes(result)) break;
+    }
+    if (firstTime) {
+      audit.record({
+        accountId: order.account_id,
+        orderId,
+        type: 'scan',
+        data: {
+          listings: listings.length,
+          cheapestHbar: listings.length ? tinybarToHbar(listings[0].priceTinybar) : null,
+          withinPrice: listings.filter((l) => l.priceTinybar <= spec.maxPriceTinybar).length,
+          studied,
+          results,
+        },
+      });
+    }
+  }
+
+  async function pollEvents() {
+    const nowS = Math.floor(now() / 1000);
+    const cursor = Math.max(Number(db.getKv(CURSOR) ?? nowS), nowS - MAX_CATCH_UP_S);
+    const { events, complete } = await market.getEventsSince(cursor - OVERLAP_S);
+    for (const event of events) {
+      const key = `${event.type}/${event.token}/${event.serial}/${event.at}/${event.priceTinybar}`;
+      if (seen.has(key)) continue;
+      seen.set(key, event.at);
+      status.eventsSeen++;
+      if (event.type !== 'listed' && event.type !== 'price_changed') continue;
+      for (const order of db.all(
+        `SELECT o.id, o.account_id FROM orders o JOIN users u USING (account_id)
+         WHERE o.status = 'active' AND o.token = ? AND u.stopped = 0 ORDER BY o.confirmed_at`,
+        event.token,
+      )) {
+        enqueue(order.account_id, () => consider(order.id, event));
+      }
+    }
+    // Too many events to read at once: the scan of current listings covers the gap.
+    if (!complete) db.run(`UPDATE orders SET scanned = 1 WHERE status = 'active' AND scanned > 1`);
+    const latest = events.reduce((max, e) => Math.max(max, e.at), cursor);
+    db.setKv(CURSOR, latest);
+    for (const [key, at] of seen) if (at < latest - 2 * OVERLAP_S) seen.delete(key);
+  }
+
+  async function tick() {
+    try {
+      expireOrders();
+      // Pending purchases first: they may hold somebody's money or NFT.
+      for (const p of purchases.openPurchases()) {
+        if (!queues.has(p.account_id)) enqueue(p.account_id, () => purchases.run(p.id));
+      }
+      await pollEvents();
+      for (const order of db.all(
+        `SELECT o.id, o.account_id FROM orders o JOIN users u USING (account_id) WHERE o.status = 'active' AND u.stopped = 0 AND o.scanned < ?`,
+        now() - RESCAN_MS,
+      )) {
+        if (!queues.has(order.account_id)) enqueue(order.account_id, () => scan(order.id));
+      }
+      status.lastPollAt = now();
+      status.lastError = null;
+    } catch (err) {
+      status.lastError = err.message;
+      console.error(`[engine] ${err.message}`);
+    }
+    await audit.publishPending().catch((err) => console.error(`[audit] ${err.message}`));
+  }
+
+  return {
+    status,
+    tick,
+    /** Resolves when nothing is queued. */
+    async idle() {
+      while (queues.size) await Promise.all(queues.values());
+    },
+    /** Looks at an order right away: when it is confirmed, resumed, or the allowance grows. */
+    scanNow: (order) => enqueue(order.account_id, () => scan(order.id)),
+    start() {
+      // A study cannot survive a restart; it will be repeated if the NFT is still there.
+      db.run(`UPDATE studies SET status = 'failed' WHERE status = 'running'`);
+      const loop = async () => {
+        await tick();
+        if (!stopping) timer = setTimeout(loop, config.pollMs);
+      };
+      loop();
+    },
+    async stop() {
+      stopping = true;
+      clearTimeout(timer);
+      await this.idle();
+    },
+  };
+}
