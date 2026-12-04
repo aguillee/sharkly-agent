@@ -39,8 +39,9 @@ export function loadConfig(env = process.env) {
   }
 
   const publicUrl = new URL(env.PUBLIC_URL || 'http://localhost:3000').origin;
-  if (!dryRun && !publicUrl.startsWith('https://')) {
-    throw new Error('PUBLIC_URL must use https when DRY_RUN=false');
+  // On your own computer nothing travels over the network, so http is fine there.
+  if (!dryRun && !publicUrl.startsWith('https://') && new URL(publicUrl).hostname !== 'localhost') {
+    throw new Error('PUBLIC_URL must use https when DRY_RUN=false, except on localhost');
   }
 
   return {
