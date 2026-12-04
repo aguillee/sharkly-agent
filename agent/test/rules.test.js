@@ -30,7 +30,7 @@ const build = ({ token = okToken, answer } = {}) =>
 test('a plain order gets safe defaults', async () => {
   const spec = await build().validate(order);
   assert.equal(spec.maxPriceTinybar, hbarToTinybar(90));
-  assert.equal(spec.minDiscountPercent, 10);
+  assert.equal(spec.minDiscountPercent, 0);
   assert.equal(spec.expiresAt, NOW + 30 * 86_400_000);
 });
 

@@ -3,13 +3,15 @@
 
 import { z } from 'zod';
 import { collectionProblems, PROBLEM_TEXT, royaltyPercent } from './collection-rules.js';
+import { explainLookup } from './explain.js';
 import { hbarToTinybar, tinybarToHbar } from './hbar.js';
 import { loadImage } from './images.js';
 import { findTraits, similarTraits } from './traits.js';
 
 const DAY_MS = 86_400_000;
 const DEFAULT_DAYS = 30;
-const DEFAULT_DISCOUNT = 10;
+// Without a word about bargains, a fair price is enough.
+const DEFAULT_DISCOUNT = 0;
 const MAX_PHOTOS = 4;
 
 export class RuleError extends Error {}
@@ -19,6 +21,7 @@ const Answer = z.object({
   message: z
     .string()
     .describe('For the user, in their language. ready: one or two sentences saying what you will look for. question: the single question you need answered. unsupported: why, and what is possible instead.'),
+  reasoning: z.array(z.string()).describe('How you understood the request, as 2 to 5 short steps in the language of the user: what you noticed in the words or the picture, what you compared it with, what you ruled out and why, what you assumed'),
   photos: z.array(z.string()).describe('Ids of the pictures the user should see with the message, at most 4. Empty when none helps.'),
   order: z
     .object({
@@ -32,7 +35,7 @@ const Answer = z.object({
       minDiscountPercent: z
         .number()
         .nullable()
-        .describe('How far below its conservative value the price must be. 0 only when the user says they are happy to pay a fair price. Null when not mentioned.'),
+        .describe('How far below its conservative value the price must be. Only when the user asks for a bargain or a discount. Null when not mentioned, and then a fair price is enough.'),
       expiresOn: z.string().nullable().describe('YYYY-MM-DD. Null when the user gave no end date.'),
       preferences: z.string().nullable().describe('Anything else that matters when judging an NFT and does not fit above.'),
     })
@@ -54,7 +57,7 @@ Details:
 - Collections: search_collections finds them by approximate name. Names can be copied, so prefer the one that is ranked or that fits the other clues, and look at it with show_collection when in doubt. onSentx: false means it cannot be bought here.
 - Traits: look them up with get_traits. The same trait can be split between two groups such as "ROPA" and "Ropa". Call show_trait for each trait you will use or ask about and look at the picture: what it looks like counts more than its name. An NFT given by its number is looked up with show_nft, and "one like that" means the traits that make it special.
 - Pictures from the person: recognise the collection, the character, the clothes, the background, the serial number or the price on screen. Compare them with what the show tools give you.
-- Price: the maximum must come from the person. Amounts in dollars, euros or "bucks" are converted with get_hbar_price, rounding down and saying the result. If there is no amount, ask, and give the current floor as a reference. "Any price under X is fine", "at floor price" or similar means minDiscountPercent 0. A plain maximum such as "under X" or "up to X" says nothing about the discount, so leave it null.
+- Price: the maximum must come from the person. Amounts in dollars, euros or "bucks" are converted with get_hbar_price, rounding down and saying the result. If there is no amount, ask, and give the current floor as a reference. A plain maximum such as "under X" or "up to X" asks for no discount: leave it null and say you will buy at a fair price up to that maximum. "A bargain" or "cheap" without a figure means 10.
 - Dates: work out "before Christmas", "this week" or "in a month" from today's date.
 - Quantity is 1 unless the person says otherwise.
 - When nothing that matches is listed at or below the maximum, say so with the cheapest price, and that you will wait. It is still a valid order.
@@ -210,8 +213,8 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
 
     /**
      * @param conversation  [{ role: 'user' | 'assistant', text, images? }], the last one from the user
-     * @param onStep  called after each thing the model looks up, with { tool, input }
-     * @returns { status, message, photos: [{ label, image }], spec? }
+     * @param onStep  called after each thing the model looks up, with { tool, input, saw }
+     * @returns { status, message, steps, reasoning, photos: [{ label, image }], spec? }
      */
     async interpret(conversation, { onStep = () => {} } = {}) {
       const today = new Date(now()).toISOString().slice(0, 10);
@@ -222,10 +225,18 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
         return { role, content: [...pictures, { type: 'text', text: words }] };
       });
       const album = new Map();
-      const run = { system: SYSTEM, messages, tools: { ...tools, ...showTools(album) }, output: Answer, effort: 'high', maxTurns: 20, onCall: onStep };
+      const steps = [];
+      const onCall = ({ tool, input, result, error }) => {
+        const step = { tool, input, saw: error ? [] : explainLookup(tool, result) };
+        steps.push(step);
+        onStep(step);
+      };
+      const run = { system: SYSTEM, messages, tools: { ...tools, ...showTools(album) }, output: Answer, effort: 'high', maxTurns: 20, onCall };
       const reply = (answer, rest = {}) => ({
         status: answer.status,
         message: answer.message,
+        steps,
+        reasoning: answer.reasoning ?? [],
         photos: [...new Set(answer.photos ?? [])].map((id) => album.get(id)).filter(Boolean).slice(0, MAX_PHOTOS),
         ...rest,
       });
@@ -235,7 +246,8 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
         if (answer.status !== 'ready') return reply(answer);
         try {
           if (!answer.order) throw new RuleError('The rule could not be turned into an order. Try writing it another way.');
-          return reply(answer, { spec: await validate(answer.order) });
+          const spec = await validate(answer.order);
+          return reply(answer, { spec: { ...spec, understanding: { message: answer.message, reasoning: answer.reasoning ?? [], steps: steps.slice(-20) } } });
         } catch (err) {
           if (!(err instanceof RuleError)) throw err;
           if (attempt === 2) return reply({ status: 'unsupported', message: err.message });
