@@ -3,12 +3,12 @@
 // the rest. Comparing both groups gives its silhouette without any AI.
 
 import sharp from 'sharp';
-import { sameTrait } from './traits.js';
+import { findTraits, sameTrait, traitKey } from './traits.js';
 
 const SIZE = 480;
 const WITH = 12;
-const WITHOUT = 20;
-const CLOSE = 30; // how far two colours can be and still count as the same
+const WITHOUT = 28;
+const CLOSE = 26; // how far two colours can be and still count as the same
 const DARK = [5, 20, 27, 200];
 
 /** Spread over the list, so one drop or one seller does not fill the sample. */
@@ -23,18 +23,37 @@ const median = (values) => values.sort((a, b) => a - b)[values.length >> 1];
 
 /** 1 where the pixel belongs to the trait. Both lists hold raw RGB pictures of size × size. */
 export function commonShape(withIt, withoutIt, size = SIZE) {
-  const mask = new Uint8Array(size * size);
-  const steady = new Uint8Array(size * size); // same in most of those that have it
-  for (let p = 0; p < mask.length; p++) {
+  const sure = new Uint8Array(size * size); // nearly always with the trait and hardly ever without it
+  const maybe = new Uint8Array(size * size); // always with it, and also with others that look alike there
+  const behind = backdrop(withIt, size);
+  for (let p = 0; p < sure.length; p++) {
+    if (behind[p]) continue;
     const i = p * 3;
     const [r, g, b] = [0, 1, 2].map((c) => median(withIt.map((a) => a[i + c])));
-    const inside = withIt.filter((a) => distance(a, i, r, g, b) <= CLOSE).length / withIt.length;
-    if (inside < 0.6) continue;
-    steady[p] = 1;
-    const outside = withoutIt.filter((a) => distance(a, i, r, g, b) <= CLOSE).length / withoutIt.length;
-    if (inside >= 0.7 && outside <= 0.4) mask[p] = 1;
+    const share = (list) => list.filter((a) => distance(a, i, r, g, b) <= CLOSE).length / list.length;
+    const inside = share(withIt);
+    if (inside < 0.87) continue;
+    const outside = share(withoutIt);
+    if (outside <= 0.22) sure[p] = 1;
+    if (inside >= 0.9 && outside <= 0.65) maybe[p] = 1;
   }
-  return clean(mask, steady, size);
+  return clean(sure, maybe, behind, size);
+}
+
+/** Where most pictures show their plain background, each with its own colour. */
+function backdrop(pictures, size) {
+  const behind = new Uint8Array(size * size);
+  const corners = [2, size - 3].map((x) => (2 * size + x) * 3);
+  const colour = (a, i) => [a[i], a[i + 1], a[i + 2]];
+  // With the same background in all of them, the background may be the trait.
+  const [first] = pictures;
+  if (pictures.every((a) => distance(a, corners[0], ...colour(first, corners[0])) <= CLOSE)) return behind;
+  const plain = pictures.filter((a) => distance(a, corners[1], ...colour(a, corners[0])) <= CLOSE);
+  if (plain.length < pictures.length / 2) return behind;
+  for (let p = 0; p < behind.length; p++) {
+    if (plain.filter((a) => distance(a, p * 3, ...colour(a, corners[0])) <= 14).length > plain.length / 2) behind[p] = 1;
+  }
+  return behind;
 }
 
 function grow(mask, size, radius, value) {
@@ -83,20 +102,29 @@ function regions(mask, size) {
   return found;
 }
 
-/** Drops specks, joins what lines and shadows split, and fills the holes. */
-function clean(mask, steady, size) {
-  const solid = grow(grow(mask, size, 1, 0), size, 1, 1); // specks out
-  const joined = grow(grow(solid, size, 4, 1), size, 4, 0); // gaps in
-  // What joining adds has to belong to the picture too, or the background would leak in.
-  let shape = joined.map((v, p) => (v && (mask[p] || steady[p]) ? 1 : 0));
-  shape = grow(grow(shape, size, 1, 0), size, 1, 1);
+/** Drops specks, adds what touches the trait and belongs with it, and fills the holes. */
+function clean(sure, maybe, behind, size) {
+  const solid = grow(grow(sure, size, 1, 0), size, 1, 1); // specks out
+  let shape = solid;
+  for (let n = 0; n < size; n++) {
+    const wider = grow(shape, size, 1, 1);
+    let added = 0;
+    for (let p = 0; p < wider.length; p++) {
+      if (wider[p] && !shape[p] && !maybe[p]) wider[p] = 0;
+      else if (wider[p] !== shape[p]) added++;
+    }
+    shape = wider;
+    if (!added) break;
+  }
+  shape = grow(grow(shape, size, 2, 1), size, 2, 0); // thin lines between parts
+  shape = grow(grow(shape, size, 2, 0), size, 2, 1); // threads that stick out
   const parts = regions(shape, size);
   const largest = Math.max(0, ...parts.filter((r) => r.value).map((r) => r.cells.length));
   for (const { value, cells, edge } of parts) {
     if (value && cells.length < largest * 0.1) for (const p of cells) shape[p] = 0;
-    if (!value && !edge && cells.length < size * size * 0.02) for (const p of cells) shape[p] = 1;
+    if (!value && !edge && cells.length < size * size * 0.01) for (const p of cells) shape[p] = 1;
   }
-  return shape;
+  return shape.map((v, p) => (v && !behind[p] ? 1 : 0));
 }
 
 export function createTraitShapes({ db, market, fetchPicture, now = Date.now }) {
@@ -106,6 +134,9 @@ export function createTraitShapes({ db, market, fetchPicture, now = Date.now }) 
     (await Promise.all(list.map((n) => fetchPicture(n.image, { width: SIZE }).then((p) => p && pixels(p.data)).catch(() => null)))).filter(Boolean);
 
   async function compute({ token, type, value }) {
+    // Nothing to compare when the trait does not exist or one or two NFTs have it.
+    const count = findTraits(await market.getTraits(token), type, value).reduce((n, t) => n + (t.count ?? 0), 0);
+    if (count < 3) return null;
     const has = (nft) => nft.attributes.some((a) => sameTrait(a.type, type) && sameTrait(a.value, value));
     const nfts = (await market.getNftSample(token, { has, enough: WITH })).filter((n) => n.image);
     const groups = [[nfts.filter(has), WITH, 3], [nfts.filter((n) => !has(n)), WITHOUT, 5]];
@@ -137,7 +168,7 @@ export function createTraitShapes({ db, market, fetchPicture, now = Date.now }) 
   return {
     /** The veil as a PNG, or null when the trait cannot be separated. Computed once. */
     async get({ token, type, value }) {
-      const key = JSON.stringify([token, type, value]);
+      const key = [token, traitKey(type), traitKey(value)].join('/');
       const saved = db.get('SELECT png FROM trait_shapes WHERE key = ?', key);
       if (saved) return saved.png && Buffer.from(saved.png);
       if (!working.has(key)) {
