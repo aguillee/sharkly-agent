@@ -1,6 +1,6 @@
 import { get, post } from './api.js';
 import { h, link } from './dom.js';
-import { ago, date, decisionText, discardText, eventText, hbar, nftName, plain, PURCHASE, readable, readingText, time, TOOLS, WAITING } from './format.js';
+import { ago, date, decisionChecks, decisionText, discardChecks, discardText, eventText, hbar, nftName, plain, PURCHASE, readable, readingText, scanText, time, TOOLS, WAITING } from './format.js';
 import { icon } from './icons.js';
 import { landing } from './landing.js';
 import { photoSrc, pictureFiles, readPhoto } from './photos.js';
@@ -137,8 +137,8 @@ async function sendRule(text) {
   c.conversation.push({ role: 'user', text: text.trim(), ...(images.length ? { images } : {}) });
   render();
   try {
-    const result = await post('/orders/interpret', { conversation: c.conversation.map(({ photos, ...m }) => m) });
-    c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [] });
+    const result = await post('/orders/interpret', { conversation: c.conversation.map(({ photos, steps, reasoning, ...m }) => m) });
+    c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [], steps: result.steps ?? [], reasoning: result.reasoning ?? [] });
     c.draft = result.status === 'ready' ? result.order : null;
   } catch (err) {
     c.conversation.pop();
@@ -214,9 +214,8 @@ function openLive() {
   });
   live.addEventListener('reading', (e) => {
     const c = state.composer;
-    const text = readingText(JSON.parse(e.data));
-    if (!c?.busy || c.steps.at(-1) === text) return;
-    c.steps.push(text);
+    if (!c?.busy) return;
+    c.steps.push(JSON.parse(e.data));
     render();
   });
 }
@@ -257,6 +256,24 @@ function topBar() {
 
 // ── Chat ─────────────────────────────────────────────────────────
 
+/** The figures of a lookup in one line. */
+const sawLine = (saw) => saw?.length > 0 && h('p', { class: 'small' }, saw.map(([k, v]) => `${k}: ${readable(v)}`).join(' · '));
+/** The same figures as a small table. */
+const sawTable = (saw) => saw?.length > 0 && h('dl', { class: 'saw' }, saw.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, readable(v)))));
+const numbered = (items) => h('ol', { class: 'reasoning' }, items.map((x) => h('li', {}, x)));
+const checkList = (rows) => h('ul', { class: 'checks' }, rows.map(([ok, name, text]) =>
+  h('li', { class: ok ? 'ok' : 'no' }, icon(ok ? 'check' : 'x', 16), h('div', {}, h('h4', {}, name), h('p', { class: 'small' }, text)))));
+
+function understanding({ reasoning = [], steps = [] }) {
+  return [
+    reasoning.length > 0 && numbered(reasoning),
+    steps.length > 0 && h('ul', { class: 'reading done' }, steps.map((x) => h('li', {}, icon('check', 16), h('div', {}, readingText(x), sawLine(x.saw))))),
+  ];
+}
+const foldable = (id, title, content) =>
+  h('details', { 'data-fold': id, open: folds.has(id), onToggle: (e) => folds[e.target.open ? 'add' : 'delete'](id) }, h('summary', {}, title), content);
+const folds = new Set();
+
 const traitText = (t) => readable(`${t.type}: ${t.values.join(' or ')}`);
 
 function facts(spec) {
@@ -287,13 +304,14 @@ function draftCard(draft) {
   );
 }
 
-function message(m, last) {
+function message(m, last, index) {
   const pictures = [...(m.images ?? []).map((p) => h('img', { class: 'sent-photo', src: photoSrc(p), alt: 'Your photo' }))];
   // With an order on screen, its own card already shows these.
   const shown = last && state.composer.draft ? [] : (m.photos ?? []);
   return h('div', { class: `turn ${m.role}` },
     pictures.length > 0 && h('div', { class: 'sent-photos' }, pictures),
     m.text && h('p', { class: `says ${m.role}` }, m.text),
+    (m.reasoning?.length > 0 || m.steps?.length > 0) && foldable(`turn-${index}`, 'How it worked this out', understanding(m)),
     shown.length > 0 && h('div', { class: 'shown' }, shown.map((p) => h('figure', {}, picture(p.image, readable(p.label), 500), h('figcaption', {}, readable(p.label))))),
   );
 }
@@ -337,10 +355,10 @@ function chat() {
         state.collections.length > 0 && h('div', { class: 'ideas' }, state.collections.slice(0, 6).map((x) =>
           h('button', { type: 'button', class: 'idea', onClick: () => suggest(x) }, picture(x.image, '', 200), h('span', {}, x.name), h('span', { class: 'small' }, `From ${hbar(x.floor)}`)))),
       ),
-      c.conversation.map((m, i) => message(m, i === c.conversation.length - 1)),
+      c.conversation.map((m, i) => message(m, i === c.conversation.length - 1, i)),
       c.busy && h('div', { class: 'turn assistant' },
-        h('ul', { class: 'reading' }, (c.steps.length ? c.steps.slice(-5) : ['Reading your message']).map((text, i, all) =>
-          h('li', { class: i === all.length - 1 ? 'now' : '' }, icon(i === all.length - 1 ? 'search' : 'check', 16), text)))),
+        h('ul', { class: 'reading' }, [...c.steps.map((x) => h('li', {}, icon('check', 16), h('div', {}, readingText(x), sawLine(x.saw)))),
+          h('li', { class: 'now' }, icon('search', 16), c.steps.length ? 'Thinking' : 'Reading your message')])),
       c.draft && !c.busy && draftCard(c.draft),
     ),
     h('form', { class: 'compose', onSubmit: (e) => { e.preventDefault(); sendRule(field.value); } },
@@ -462,50 +480,107 @@ function outcome(s) {
   if (s.purchase) return ['warn', 'x', 'Not bought'];
   if (s.status === 'running') return ['live', 'search', 'Studying'];
   if (s.status === 'failed') return ['warn', 'x', 'Will try again'];
-  return s.verdict === 'buy' ? ['good', 'check', 'Approved'] : ['', 'x', 'Passed'];
+  return (s.result?.decision?.buy ?? s.verdict === 'buy') ? ['good', 'check', 'Approved'] : ['', 'x', 'Not bought'];
 }
 
 function studyCard(s) {
   const [kind, iconName, text] = outcome(s);
   const running = s.status === 'running';
   const step = s.result?.steps?.at(-1);
-  return h('li', {}, h('button', { type: 'button', class: 'study', onClick: () => { state.study = s.id; render(); document.getElementById('close-study')?.focus(); } },
+  return h('li', {}, h('button', { type: 'button', class: 'study', onClick: () => openDialog(s.id) },
     h('span', { class: running ? 'study-picture scanning' : 'study-picture' }, picture(s.image, '', 500), h('span', { class: `verdict ${kind}` }, icon(iconName, 14), text)),
     h('span', { class: 'study-line' }, h('span', { class: 'study-name' }, nftName(s)), h('span', { class: 'study-price' }, hbar(s.priceHbar))),
+    !running && s.result?.valueLowHbar > 0 && h('span', { class: 'small worth' }, `Worth ${plain(s.result.valueLowHbar)} to ${hbar(s.result.valueHighHbar)}, ${s.result.confidencePercent} % sure`),
     h('span', { class: 'small clamp' }, running ? (step ? (TOOLS[step.tool] ?? step.tool) : 'Starting') : s.result?.headline ?? ago(s.createdAt)),
   ));
 }
 
-const discardedCard = (d) =>
-  h('li', { class: 'discarded' },
-    h('span', { class: 'study-picture' }, picture(d.image, '', 500), h('span', { class: 'verdict' }, icon('x', 14), 'Does not fit')),
-    h('span', { class: 'study-line' }, h('span', { class: 'study-name' }, nftName(d)), d.priceHbar !== null && h('span', { class: 'study-price' }, hbar(d.priceHbar))),
-    h('span', { class: 'small reason' }, discardText(d)));
+const openDialog = (id) => { state.study = id; render(); document.getElementById('close-study')?.focus(); };
+
+const discardedCard = (e) =>
+  h('li', {}, h('button', { type: 'button', class: 'study discarded', onClick: () => openDialog(e.id) },
+    h('span', { class: 'study-picture' }, picture(e.data.image, '', 500), h('span', { class: 'verdict' }, icon('x', 14), 'Does not fit')),
+    h('span', { class: 'study-line' }, h('span', { class: 'study-name' }, nftName(e.data)), e.data.priceHbar !== null && h('span', { class: 'study-price' }, hbar(e.data.priceHbar))),
+    h('span', { class: 'small reason' }, discardText(e.data))));
+
+function dialog({ title, image, scanning, body }) {
+  const close = () => { state.study = null; render(); };
+  return h('div', { class: 'overlay', 'data-keep-scroll': 'study', onClick: (e) => { if (e.target === e.currentTarget) close(); } },
+    h('article', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+      h('div', { class: scanning ? 'dialog-picture scanning' : 'dialog-picture' }, picture(image, title, 900)),
+      h('div', { class: 'dialog-body' },
+        h('div', { class: 'dialog-head' }, h('h2', {}, title), iconButton('x', 'Close', close, { id: 'close-study' })),
+        body,
+      ),
+    ),
+  );
+}
+
+const discardedDialog = ({ data: d, at }) => dialog({
+  title: nftName(d),
+  image: d.image,
+  body: [
+    h('p', { class: 'small' }, `${d.priceHbar === null ? 'Sold in another token' : hbar(d.priceHbar)}, seen ${ago(at)}`),
+    h('p', { class: 'verdict' }, icon('x', 14), 'Does not fit your order'),
+    h('p', { class: 'headline' }, discardText(d)),
+    h('h3', {}, 'What it checked'),
+    checkList(discardChecks(d)),
+    d.attributes?.length > 0 && [h('h3', {}, 'All its traits'), sawTable([...d.attributes.map((a) => [a.type, a.value]), ...(d.rarityRank ? [['Rarity rank', plain(d.rarityRank)]] : [])])],
+    h('p', { class: 'small' }, 'These checks are done in code, so it was not sent to the AI.'),
+  ],
+});
 
 function studyDialog(s) {
   const r = s.result ?? {};
   const running = s.status === 'running';
   const steps = r.steps ?? [];
-  const close = () => { state.study = null; render(); };
   const [kind, iconName] = outcome(s);
-  const verdict = running ? 'Studying it now' : s.status === 'failed' ? 'Could not finish, it will try again' : s.verdict === 'buy' ? 'Approved to buy' : decisionText(r.decision);
-  return h('div', { class: 'overlay', 'data-keep-scroll': 'study', onClick: (e) => { if (e.target === e.currentTarget) close(); } },
-    h('article', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': nftName(s) },
-      h('div', { class: running ? 'dialog-picture scanning' : 'dialog-picture' }, picture(s.image, nftName(s), 900)),
-      h('div', { class: 'dialog-body' },
-        h('div', { class: 'dialog-head' }, h('h2', {}, nftName(s)), iconButton('x', 'Close', close, { id: 'close-study' })),
-        h('p', { class: 'small' }, `${hbar(s.priceHbar)}, ${ago(s.createdAt)}`),
-        h('p', { class: `verdict ${kind}` }, icon(iconName, 14), verdict),
-        r.headline && h('p', { class: 'headline' }, r.headline),
-        r.valueLowHbar > 0 && valueScale(s.priceHbar, r.valueLowHbar, r.valueHighHbar),
-        s.purchase && purchaseBlock(s.purchase),
-        r.findings?.length > 0 && [h('h3', {}, 'What it concluded'), r.findings.map((f) => h('div', { class: 'finding' }, h('h4', {}, f.source), h('p', {}, f.fact), h('p', { class: 'meaning' }, f.meaning)))],
-        steps.length > 0 && [h('h3', {}, 'What it looked up'), h('ol', { class: 'thinking' }, steps.map((x) => h('li', {}, h('h4', {}, `${TOOLS[x.tool] ?? x.tool}${x.input?.value ? `: ${x.input.value}` : ''}`), h('p', {}, x.why), x.error && h('p', { class: 'small' }, 'No data'))))],
-        r.risks?.length > 0 && [h('h3', {}, 'What could make it wrong'), h('ul', {}, r.risks.map((x) => h('li', {}, x)))],
-        r.confidencePercent !== undefined && h('p', { class: 'small' }, `Confidence in the estimate: ${r.confidencePercent} %`),
-      ),
-    ),
-  );
+  const checks = decisionChecks(r.decision);
+  const verdict = running ? 'Studying it now' : s.status === 'failed' ? 'Could not finish, it will try again' : r.decision?.buy ? 'Approved to buy' : decisionText(r.decision);
+  return dialog({
+    title: nftName(s),
+    image: s.image,
+    scanning: running,
+    body: [
+      h('p', { class: 'small' }, `${hbar(s.priceHbar)}, ${ago(s.createdAt)}`),
+      h('p', { class: `verdict ${kind}` }, icon(iconName, 14), verdict),
+      r.headline && h('p', { class: 'headline' }, r.headline),
+      r.valueLowHbar > 0 && valueScale(s.priceHbar, r.valueLowHbar, r.valueHighHbar),
+      s.purchase && purchaseBlock(s.purchase),
+      r.reasoning?.length > 0 && [h('h3', {}, 'How it reasoned'), numbered(r.reasoning)],
+      checks.length > 0 && [h('h3', {}, 'The final check'), checkList(checks)],
+      steps.length > 0 && [h('h3', {}, running ? 'What it is looking up' : 'What it looked up'), h('ol', { class: 'thinking' }, steps.map((x) =>
+        h('li', {}, h('h4', {}, `${TOOLS[x.tool] ?? x.tool}${x.input?.value ? `: ${readable(x.input.value)}` : ''}`), h('p', {}, x.why), x.error ? h('p', { class: 'small' }, 'No data') : sawTable(x.saw))))],
+      r.findings?.length > 0 && [h('h3', {}, 'What each thing told it'), r.findings.map((f) => h('div', { class: 'finding' }, h('h4', {}, f.source), h('p', {}, f.fact), h('p', { class: 'meaning' }, f.meaning)))],
+      r.risks?.length > 0 && [h('h3', {}, 'What could make it wrong'), h('ul', { class: 'risks' }, r.risks.map((x) => h('li', {}, x)))],
+      !checks.length && r.confidencePercent !== undefined && h('p', { class: 'small' }, `Confidence in the estimate: ${r.confidencePercent} %`),
+    ],
+  });
+}
+
+/** Everything else an entry knows, below its title. */
+function eventExtra(e) {
+  const { data: d } = e;
+  switch (e.type) {
+    case 'rule_confirmed':
+      return [h('p', { class: 'small' }, `“${d.rule}”`), d.order && foldable(`e${e.id}`, 'The order and how it understood it', [facts(d.order), understanding(d.order.understanding ?? {})])];
+    case 'scan':
+      return d.cheapest?.length > 0 && h('ul', { class: 'thumbs' }, d.cheapest.map((x) =>
+        h('li', {}, picture(x.image, '', 160), h('div', {}, h('p', {}, `${nftName(x)}, ${hbar(x.priceHbar)}`), h('p', { class: 'small' }, scanText(x.result))))));
+    case 'study': {
+      const checks = decisionChecks(d.decision);
+      return [
+        d.valueLowHbar > 0 && h('p', { class: 'small' }, `Estimated value ${plain(d.valueLowHbar)} to ${hbar(d.valueHighHbar)}, ${d.confidencePercent} % sure`),
+        !d.decision?.buy && h('p', { class: 'small warn-text' }, decisionText(d.decision)),
+        foldable(`e${e.id}`, 'How it decided', [d.reasoning?.length > 0 && numbered(d.reasoning), checks.length > 0 && checkList(checks)]),
+        button('Open the full study', () => openDialog(e.studyId), { kind: 'quiet inline-button' }),
+      ];
+    }
+    case 'listing_discarded':
+      return [foldable(`e${e.id}`, 'What it checked', checkList(discardChecks(d)))];
+    default:
+      return null;
+  }
 }
 
 function timeline(events) {
@@ -516,6 +591,7 @@ function timeline(events) {
       h('div', {},
         h('p', {}, title),
         detail && h('p', { class: 'small' }, detail),
+        eventExtra(e),
         h('p', { class: 'small' }, !e.hcs ? 'Waiting to be recorded on Hedera' : e.hcs.txId.startsWith('dry-run') ? 'Recorded (simulated)' : link(explorer('transaction', e.hcs.txId), `Encrypted on Hedera, message ${e.hcs.sequence}`)),
       ),
     );
@@ -540,7 +616,7 @@ function detailView() {
   const live = ['active', 'paused'].includes(order.status);
   const seen = [
     ...studies.map((s) => ({ at: s.createdAt, card: studyCard(s) })),
-    ...events.filter((e) => e.type === 'listing_discarded').map((e) => ({ at: e.at, card: discardedCard(e.data) })),
+    ...events.filter((e) => e.type === 'listing_discarded').map((e) => ({ at: e.at, card: discardedCard(e) })),
   ].sort((a, b) => b.at - a.at);
   const hunting = order.status === 'active' && !state.me.stopped && !order.waitingFor;
   return [
@@ -559,6 +635,7 @@ function detailView() {
         ),
       ),
     ),
+    spec.understanding && h('section', { class: 'understood' }, h('h2', {}, 'How it understood you'), h('p', {}, spec.understanding.message), understanding(spec.understanding)),
     h('section', {},
       h('h2', {}, 'NFTs it has seen'),
       seen.length === 0
@@ -574,6 +651,7 @@ const tab = (id, iconName, text) =>
 
 function panel() {
   const study = state.study && state.detail?.studies.find((s) => s.id === state.study);
+  const discarded = state.study && state.detail?.events.find((e) => e.id === state.study && e.type === 'listing_discarded');
   return [
     topBar(),
     h('div', { class: `panel show-${state.tab} ${state.detail ? '' : 'first-time'}` },
@@ -587,7 +665,7 @@ function panel() {
       ),
     ),
     h('nav', { class: 'tabs', 'aria-label': 'Sections' }, tab('chat', 'chat', 'Chat'), tab('orders', 'target', 'Orders')),
-    study && studyDialog(study),
+    study ? studyDialog(study) : discarded && discardedDialog(discarded),
   ].filter(Boolean);
 }
 

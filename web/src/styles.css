@@ -314,3 +314,32 @@ blockquote { white-space: pre-line; color: var(--soft); overflow-wrap: anywhere;
 }
 .discarded .picture { opacity: 0.55; }
 .reason { display: block; margin-top: 4px; }
+
+/* Reasoning */
+.reasoning { display: grid; gap: 10px; counter-reset: step; }
+.reasoning li { counter-increment: step; display: grid; grid-template-columns: 24px minmax(0, 1fr); }
+.reasoning li::before { content: counter(step); color: var(--accent); font-weight: 500; font-variant-numeric: tabular-nums; }
+.reading li { align-items: flex-start; }
+.reading svg { margin-top: 2px; }
+.reading li > div { min-width: 0; overflow-wrap: anywhere; }
+.reading .small { color: var(--muted); }
+.reading.done { margin-top: 16px; }
+.saw { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; margin-top: 12px; padding: 12px 16px; border-radius: 10px; background: var(--raised); }
+.saw dt { font-size: 13px; line-height: 20px; color: var(--soft); }
+.saw dd { font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dialog .checks li, .checks li { display: flex; gap: 12px; margin: 0; padding: 10px 0; border: 0; border-top: 1px solid var(--line); color: var(--text); }
+.checks svg { flex: none; margin-top: 3px; }
+.checks .ok svg { color: var(--good); }
+.checks .no svg { color: var(--bad); }
+.worth { color: var(--text); margin-top: 4px; }
+.warn-text { color: var(--warn); }
+details { margin-top: 4px; }
+summary { width: fit-content; padding: 4px 0; color: var(--accent); font-size: 14px; cursor: pointer; }
+details[open] > summary { margin-bottom: 8px; }
+details .facts { margin-bottom: 16px; }
+.understood > p { margin-bottom: 16px; max-width: 70ch; }
+.understood .reasoning, .understood .reading { max-width: 760px; }
+.inline-button { min-height: 28px; padding: 0; color: var(--accent); }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 12px 0 8px; }
+.thumbs li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; }
+.thumbs .picture { width: 56px; height: 56px; border-radius: 8px; }

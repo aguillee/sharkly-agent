@@ -29,12 +29,54 @@ export const WAITING = {
 
 const DECISION = {
   analyst_skipped: 'Not bought',
-  low_confidence: 'Not bought: not sure enough of its value',
+  low_confidence: 'Not bought: the agent was not sure enough of its value',
   not_cheap_enough: 'Not bought: the price is not low enough for your rule',
   too_expensive: 'Not bought: above your maximum price',
   incoherent_value: 'Not bought: the estimate did not add up',
 };
 export const decisionText = (d) => DECISION[d?.reason] ?? 'Approved';
+
+/** The checks made in code, one by one: [passed, name, numbers]. */
+export function decisionChecks(d) {
+  const c = d?.checks;
+  if (!c) return [];
+  const rows = [
+    [c.agentSays === 'buy', 'The agent recommends it', c.agentSays === 'buy' ? 'Yes' : 'No'],
+    [c.confidencePercent >= c.minConfidence, 'It is sure enough of the value', `${c.confidencePercent} % sure, at least ${c.minConfidence} % needed`],
+    [c.priceHbar <= c.maxPriceHbar, 'Within your maximum', `${hbar(c.priceHbar)} of ${hbar(c.maxPriceHbar)}`],
+  ];
+  if (c.ceilingHbar !== null) {
+    rows.push([c.priceHbar <= c.ceilingHbar, 'The price is good', `${hbar(c.priceHbar)}, and it buys up to ${hbar(c.ceilingHbar)}${c.ceilingFrom === 'middle' ? ', the middle of its estimated value' : `, its lowest value minus ${plain(c.minDiscountPercent)} %`}`]);
+  }
+  return rows;
+}
+
+export function discardChecks(d) {
+  return [
+    [true, 'Collection', 'The one you asked for'],
+    d.priceHbar === null ? [false, 'Price', 'Sold in another token'] : d.maxPriceHbar && [d.priceHbar <= d.maxPriceHbar, 'Within your maximum', `${hbar(d.priceHbar)} of ${hbar(d.maxPriceHbar)}`],
+    ...(d.wantedTraits ?? []).map((t) => {
+      const own = d.attributes.filter((a) => a.type.toLowerCase() === t.type.toLowerCase()).map((a) => readable(a.value)).join(', ') || 'none';
+      return [t.matches, readable(t.type), t.matches ? own : `It has ${own}, and you asked for ${t.values.map(readable).join(' or ')}`];
+    }),
+    d.maxRank && [false, 'Rarity', discardText(d)],
+  ].filter(Boolean);
+}
+
+const SCAN = {
+  too_expensive: 'above your maximum',
+  traits_do_not_match: 'without the trait you asked for',
+  not_rare_enough: 'not rare enough',
+  unknown_traits: 'its traits are unknown',
+  already_studied: 'already studied',
+  skipped: 'studied and left',
+  delivered: 'bought',
+  refunded: 'bought and refunded',
+  failed: 'could not be bought',
+  study_failed: 'could not be studied',
+  not_reached: 'not needed yet',
+};
+export const scanText = (result) => SCAN[result] ?? WAITING[result] ?? 'left for later';
 
 export const TOOLS = {
   get_nft: 'This NFT and its past sales',
@@ -108,7 +150,7 @@ export function eventText({ type, data }) {
         data.listings ? `The cheapest costs ${hbar(data.cheapestHbar)}. ${data.withinPrice} within your price, ${data.studied} studied.` : 'None for sale right now.',
       ];
     case 'listing_discarded': return [`Saw ${nft}${data.priceHbar === null ? '' : ` at ${hbar(data.priceHbar)}`} and left it`, discardText(data)];
-    case 'study': return [`Studied ${nft} at ${hbar(data.priceHbar)}`, data.headline];
+    case 'study': return [`Studied ${nft} at ${hbar(data.priceHbar)}${data.decision?.buy ? ' and approved it' : ' and did not buy it'}`, data.headline];
     case 'funds_received': return [`Took ${hbar(data.priceHbar)} from your allowance for ${nft}`, null];
     case 'nft_bought': return [`Bought ${nft} on SentX`, null];
     case 'nft_delivered': return [`Sent ${nft} to your wallet`, 'If you do not see it, open the pending airdrops in your wallet and claim it.'];
