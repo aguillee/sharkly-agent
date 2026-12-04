@@ -12,7 +12,7 @@ test('buys only when verdict, confidence and price agree', () => {
   assert.equal(decide({ study, spec, listing }).buy, true);
   const reason = (change) => decide({ study: { ...study, ...change }, spec, listing }).reason;
   assert.equal(reason({ verdict: 'skip' }), 'analyst_skipped');
-  assert.equal(reason({ confidencePercent: 69 }), 'low_confidence');
+  assert.equal(reason({ confidencePercent: 49 }), 'low_confidence');
   assert.equal(reason({ valueLowHbar: 99 }), 'not_cheap_enough');
   assert.equal(reason({ valueHighHbar: 50 }), 'incoherent_value');
   assert.equal(reason({ valueLowHbar: 0 }), 'incoherent_value');
