@@ -1,0 +1,133 @@
+import { attach, confirmDraft, newChat, send, suggest } from './actions.js';
+import { date, readable } from './format.js';
+import { photoSrc, pictureFiles } from './photos.js';
+import { render, state } from './store.js';
+import { button, coverOf, explorer, facts, foldable, h, hbar, icon, iconButton, link, lookups, picture, pulseLine, spotlight, titleOf, understanding } from './ui.js';
+
+const EXAMPLES = [
+  ['Buy it as soon as it fits', 'A Hashly Dragon with the santuario shirt, up to 70 HBAR'],
+  ['Let Sharkly judge', 'Find me a Wild Tiger that is worth its price, around 900 HBAR'],
+  ['One exact NFT', 'Hashly Dragon #238 if it goes for 60 HBAR or less'],
+  ['Just ask', 'What are Hashly Dragons really selling for this month?'],
+];
+
+const avatar = (thinking) => h('span', { class: thinking ? 'avatar thinking' : 'avatar' }, h('img', { src: '/shark.png', alt: '', width: 32, height: 32 }));
+
+function message(m, last, index) {
+  // With an order on screen, its own card already shows these.
+  const shown = last && state.composer.draft ? [] : (m.photos ?? []);
+  if (m.role === 'user') {
+    return h('div', { class: 'turn user' },
+      m.images?.length > 0 && h('div', { class: 'sent-photos' }, m.images.map((p) => h('img', { class: 'sent-photo', src: photoSrc(p), alt: 'Your photo' }))),
+      m.text && h('p', { class: 'says' }, m.text));
+  }
+  return h('div', { class: 'turn assistant' }, avatar(false),
+    h('div', { class: 'reply' },
+      h('p', { class: 'says' }, m.text),
+      shown.length > 0 && h('div', { class: `shown n${shown.length}` }, shown.map((p) =>
+        h('figure', {}, spotlight(p.image, p.trait, readable(p.label), 640), h('figcaption', {}, readable(p.label))))),
+      (m.reasoning?.length > 0 || m.steps?.length > 0) && foldable(`turn-${index}`, 'How it worked this out', understanding(m)),
+    ));
+}
+
+const thinking = (c) =>
+  h('div', { class: 'turn assistant', role: 'status' }, avatar(true),
+    h('div', { class: 'reply' },
+      h('p', { class: 'thinking-line' }, c.steps.length ? 'Looking into it' : 'Reading your message',
+        h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { class: 'small', id: 'thinking-time' })),
+      c.steps.length > 0 && lookups(c.steps)));
+
+function modePicker(draft) {
+  const c = state.composer;
+  const option = (mode, title, text, disabled) =>
+    h('label', { class: disabled ? 'mode off' : 'mode' },
+      h('input', { type: 'radio', name: 'mode', value: mode, checked: c.mode === mode, disabled, onChange: () => { c.mode = mode; render(); } }),
+      h('span', {}, h('span', { class: 'mode-title' }, title), h('span', { class: 'small' }, text)));
+  return h('fieldset', { class: 'modes' },
+    h('legend', {}, 'How to buy'),
+    option('direct', 'Buy as soon as one fits', draft.canBuyDirectly
+      ? `The cheapest one that meets this, up to ${hbar(draft.spec.maxPriceHbar)}, without judging the price`
+      : 'This order asks for something that needs judging', !draft.canBuyDirectly),
+    option('study', 'Study each one first', 'It reads real sales and buys only when the price is fair'));
+}
+
+function draftPanel(draft) {
+  const { spec } = draft;
+  const { image, trait } = coverOf(spec);
+  const left = state.me.allowance?.usableHbar;
+  return h('aside', { class: 'draft', 'aria-label': 'Your order', 'data-keep-scroll': 'draft' },
+    spotlight(image, trait, titleOf(spec), 800),
+    h('div', { class: 'draft-body' },
+      h('div', {}, h('h2', {}, titleOf(spec)), h('p', { class: 'small' }, trait ? 'Any NFT of the collection with the part that is lit' : spec.named?.length ? `From ${spec.collection}` : link(explorer('token', spec.token), spec.token))),
+      modePicker(draft),
+      facts(spec, { mode: state.composer.mode, sayMode: false }),
+    ),
+    h('div', { class: 'draft-action' },
+      !state.settings.dryRun && left !== undefined && left < spec.maxPriceHbar && h('p', { class: 'small warn-text' }, `Your limit has ${hbar(left)} left, so it can only buy up to that`),
+      button('Confirm and start', confirmDraft, { kind: 'primary wide', name: 'confirm' }),
+      h('p', { class: 'small' }, `It works until ${date(spec.expiresAt)}, also with this page closed`),
+    ),
+  );
+}
+
+function compose() {
+  const c = state.composer;
+  const started = c.conversation.length > 0;
+  const field = h('textarea', {
+    id: 'rule', rows: started ? 1 : 2, maxlength: '1000', 'aria-label': 'Message to Sharkly',
+    placeholder: c.draft ? 'Change something, or ask' : started ? 'Write a message' : 'Say what you want to buy, ask anything, or paste a photo',
+    onInput: () => (c.text = field.value),
+    onKeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(field.value); } },
+    onPaste: (e) => { const files = pictureFiles(e.clipboardData); if (files.length) { e.preventDefault(); attach(files); } },
+  });
+  field.value = c.text ?? '';
+  const picker = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true, hidden: true, onChange: () => attach([...picker.files]) });
+  return h('form', { class: 'compose', onSubmit: (e) => { e.preventDefault(); send(field.value); } },
+    c.error && h('p', { class: 'notice error', role: 'alert' }, c.error),
+    c.photos.length > 0 && h('div', { class: 'attached' }, c.photos.map((p, i) =>
+      h('div', {}, h('img', { src: photoSrc(p), alt: `Photo ${i + 1}` }), iconButton('x', 'Remove photo', () => { c.photos.splice(i, 1); render(); })))),
+    h('div', { class: 'compose-line' },
+      picker,
+      iconButton('image', 'Add a photo', () => picker.click(), { disabled: c.busy }),
+      field,
+      h('button', { class: 'icon-button send', type: 'submit', 'aria-label': 'Send', title: 'Send', disabled: c.busy }, icon('send')),
+    ),
+  );
+}
+
+const welcome = () => [
+  h('div', { class: 'welcome' },
+    h('h1', {}, 'What are we hunting?'),
+    h('p', { class: 'lead' }, 'Describe an NFT and the most you would pay, or ask about any collection on SentX'),
+    compose(),
+    h('ul', { class: 'examples' }, EXAMPLES.map(([title, text]) =>
+      h('li', {}, h('button', { type: 'button', onClick: () => suggest(text) }, h('span', { class: 'small' }, title), text)))),
+  ),
+  state.collections.length > 0 && h('section', { class: 'browse' },
+    h('h2', {}, 'Most traded this month'),
+    h('ul', { class: 'shelf' }, state.collections.slice(0, 18).map((c) =>
+      h('li', {}, h('button', { type: 'button', onClick: () => suggest(`One ${c.name.trim()} up to `) },
+        picture(c.image, '', 320), h('span', { class: 'shelf-name' }, c.name), h('span', { class: 'small' }, `From ${hbar(c.floor)}`)))))),
+];
+
+export function chatView() {
+  const c = state.composer;
+  const started = c.conversation.length > 0;
+  const drop = {
+    onDragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('dropping'); },
+    onDragleave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('dropping'); },
+    onDrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove('dropping'); if (!c.busy) attach(pictureFiles(e.dataTransfer)); },
+  };
+  if (!started) return h('main', { class: 'chat empty', ...drop }, c.replaces && h('p', { class: 'notice' }, 'Write the order again with your changes. The old one ends when you confirm the new one.'), welcome());
+  const draft = c.draft && !c.busy && c.draft;
+  return h('main', { class: draft ? 'chat with-draft' : 'chat', ...drop },
+    h('section', { class: 'talk-column', 'aria-label': 'Chat with Sharkly' },
+      h('div', { class: 'talk', id: 'talk', 'aria-live': 'polite' },
+        h('div', { class: 'talk-inner' },
+          c.conversation.map((m, i) => message(m, i === c.conversation.length - 1, i)),
+          c.busy && thinking(c))),
+      h('div', { class: 'compose-dock' }, compose(),
+        h('div', { class: 'compose-foot' }, pulseLine(), !c.busy && button('New chat', () => newChat(), { kind: 'quiet' })))),
+    draft && draftPanel(draft),
+  );
+}
