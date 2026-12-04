@@ -54,7 +54,7 @@ mirror node what happened instead of repeating a payment.
 
 - Purchase fails after pulling funds → refund at once.
 - Delivery fails → the NFT is shown in the panel and delivery is retried.
-- The outcome cannot be determined → the purchase stops for review. It is never repeated blindly.
+- The outcome is unknown → the purchase waits until the mirror node can confirm it. It is never repeated blindly.
 
 ### Excluded collections
 
