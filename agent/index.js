@@ -52,7 +52,7 @@ const auth = createAuth({ db, mirror, config });
 const rules = createRules({ llm, market, mirror, config });
 const app = createApp({ db, auth, rules, engine, audit, mirror, config, bus });
 
-const server = app.listen(config.port, () => {
+const server = app.listen(config.port, config.host, () => {
   const mode = config.dryRun ? 'DRY RUN, no transaction is sent' : `LIVE on ${config.network}`;
   console.log(`Sharkly v2 on port ${config.port} (${mode}), agent ${config.agentAccountId}, model ${config.model}`);
 });

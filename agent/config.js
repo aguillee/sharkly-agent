@@ -49,6 +49,8 @@ export function loadConfig(env = process.env) {
     mirrorUrl: MIRRORS[network],
     publicUrl,
     port: positive(env, 'PORT', 3000),
+    // Only this machine: the HTTPS proxy is the one facing the internet.
+    host: env.HOST || '127.0.0.1',
     dbPath: env.DB_PATH || 'data/sharkly.db',
     masterKey: Buffer.from(env.MASTER_KEY, 'hex'),
     walletConnectProjectId: env.WALLETCONNECT_PROJECT_ID || '',
