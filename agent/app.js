@@ -264,7 +264,7 @@ export function createApp({ showcase, db, auth, rules, engine, audit, mirror, co
     limitRulesTotal('all');
 
     const result = await rules.interpret(conversation, {
-      onStep: ({ tool, input }) => bus.emit('reading', { accountId: req.accountId, tool, input }),
+      onStep: (step) => bus.emit('reading', { accountId: req.accountId, ...step }),
     });
     if (result.status !== 'ready') return res.json(result);
     const id = randomUUID();
@@ -279,7 +279,7 @@ export function createApp({ showcase, db, auth, rules, engine, audit, mirror, co
       created_at: now(),
       expires_at: result.spec.expiresAt,
     });
-    res.json({ status: 'ready', message: result.message, photos: result.photos, order: viewOrder(db.get('SELECT * FROM orders WHERE id = ?', id)) });
+    res.json({ status: 'ready', message: result.message, photos: result.photos, steps: result.steps, reasoning: result.reasoning, order: viewOrder(db.get('SELECT * FROM orders WHERE id = ?', id)) });
   });
 
   /** The confirmation. With `replaces`, it also ends the order being changed. */

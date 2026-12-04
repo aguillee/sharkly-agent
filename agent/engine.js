@@ -3,6 +3,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { decide } from './analyst.js';
+import { explainLookup } from './explain.js';
 import { quickReject, traitReject } from './filter.js';
 import { sameTrait } from './traits.js';
 import { tinybarToHbar } from './hbar.js';
@@ -17,6 +18,8 @@ const MAX_CATCH_UP_S = 24 * 3600;
 const RESCAN_MS = 30 * 60_000;
 /** How many of the cheapest matching listings a scan sends to study. */
 const SCAN_CANDIDATES = 3;
+/** How many of the cheapest listings the first scan writes down. */
+const SCAN_SHOWN = 6;
 /** Reasons worth telling: the NFT was in the right collection and did not fit. */
 const DISCARDED = ['too_expensive', 'not_hbar', 'traits_do_not_match', 'not_rare_enough', 'unknown_traits'];
 const DISCARDED_PER_DAY = 100;
@@ -131,7 +134,14 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
         image: nft?.image ?? null,
         priceHbar,
         reason,
-        ...(reason === 'too_expensive' ? { maxPriceHbar: tinybarToHbar(spec.maxPriceTinybar) } : {}),
+        maxPriceHbar: tinybarToHbar(spec.maxPriceTinybar),
+        rarityRank: nft?.rarityRank ?? null,
+        attributes: nft?.attributes ?? [],
+        wantedTraits: spec.traits.map(({ type, values }) => ({
+          type,
+          values,
+          matches: Boolean(nft) && !traitReject({ traits: [{ type, values }], maxRarityRank: null }, nft),
+        })),
         ...(reason === 'not_rare_enough' ? { rank: nft?.rarityRank ?? null, maxRank: spec.maxRarityRank } : {}),
         ...(wrong ? { trait: { type: wrong.type, wanted: wrong.values, has: nft.attributes.find((a) => sameTrait(a.type, wrong.type))?.value ?? null } } : {}),
       },
@@ -168,8 +178,9 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
         spec,
         ruleText: order.rule_text,
         listing,
-        onStep: ({ tool, why, input, error }) => {
-          const step = { tool, why, ...(Object.keys(input).length ? { input } : {}), ...(error ? { error } : {}) };
+        onStep: ({ tool, why, input, result: found, error }) => {
+          const saw = error ? [] : explainLookup(tool, found);
+          const step = { tool, why, ...(saw.length ? { saw } : {}), ...(Object.keys(input).length ? { input } : {}), ...(error ? { error } : {}) };
           steps.push(step);
           db.run('UPDATE studies SET result_json = ? WHERE id = ?', JSON.stringify({ steps }), study.id);
           notify('study_step', step);
@@ -209,9 +220,11 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
     const listings = lists.flat().sort((a, b) => a.priceTinybar - b.priceTinybar);
 
     const results = {};
+    const outcomes = new Map();
     let studied = 0;
     for (const listing of listings) {
       const result = await consider(orderId, listing);
+      outcomes.set(listing, result);
       results[result] = (results[result] ?? 0) + 1;
       if (['skipped', 'study_failed', 'delivered', 'refunded', 'failed'].includes(result)) studied++;
       // The list goes from cheap to expensive, and limits affect all that follows.
@@ -229,6 +242,14 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
           withinPrice: listings.filter((l) => l.priceTinybar <= spec.maxPriceTinybar).length,
           studied,
           results,
+          maxPriceHbar: tinybarToHbar(spec.maxPriceTinybar),
+          cheapest: listings.slice(0, SCAN_SHOWN).map((l) => ({
+            serial: l.serial,
+            name: l.name,
+            image: l.image ?? null,
+            priceHbar: tinybarToHbar(l.priceTinybar),
+            result: l.priceTinybar > spec.maxPriceTinybar ? 'too_expensive' : (outcomes.get(l) ?? 'not_reached'),
+          })),
         },
       });
     }
