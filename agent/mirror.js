@@ -88,8 +88,9 @@ export function createMirror({ baseUrl, fetchImpl = fetch }) {
       return Boolean(res?.airdrops?.length);
     },
 
+    /** The mirror node rejects "gt:0", so this asks from the next message on. */
     async getTopicMessages(topicId, { after = 0, limit = 100 } = {}) {
-      const res = await get(`topics/${topicId}/messages?sequencenumber=gt:${after}&limit=${limit}&order=asc`);
+      const res = await get(`topics/${topicId}/messages?sequencenumber=gte:${after + 1}&limit=${limit}&order=asc`);
       return res?.messages ?? [];
     },
   };
