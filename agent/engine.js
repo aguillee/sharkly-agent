@@ -35,7 +35,10 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
   let timer = null;
   let stopping = false;
 
-  /** Work of the same user runs one by one, so limits are always up to date. */
+  /** Studies take minutes, so they have their own line and never hold a direct order back. */
+  const queueOf = ({ account_id, spec_json }) => (JSON.parse(spec_json).mode === 'direct' ? account_id : `${account_id}/study`);
+
+  /** Work of the same line runs one by one. Every purchase of a user goes in one, so limits are always up to date. */
   function enqueue(accountId, job) {
     const previous = queues.get(accountId) ?? Promise.resolve();
     const next = previous.then(job).catch((err) => console.error(`[engine] ${accountId}: ${err.stack ?? err}`));
@@ -100,8 +103,10 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
     }
     setNote(order, null);
     if (again) {
-      purchases.restart(again);
-      return buy(again.id, orderId, again.study_id);
+      return spend(order, direct, () => {
+        purchases.restart(again);
+        return buy(again.id, orderId, again.study_id);
+      });
     }
 
     // A failed study left no purchase behind, so it can be repeated.
@@ -111,14 +116,19 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
     if (!study.decision.buy) return 'skipped';
 
     // The study takes a while: check again that nothing changed for the user.
-    const current = activeOrder(orderId);
-    const blockedNow = current ? await purchases.blockedBy(current, listing.priceTinybar) : 'order_inactive';
-    if (blockedNow) {
-      audit.record({ accountId: order.account_id, orderId, studyId: study.id, type: 'purchase_cancelled', data: { reason: blockedNow } });
-      return blockedNow;
-    }
-    return buy(purchases.create({ order, study }), orderId, study.id);
+    return spend(order, direct, async () => {
+      const current = activeOrder(orderId);
+      const blockedNow = current ? await purchases.blockedBy(current, listing.priceTinybar) : 'order_inactive';
+      if (blockedNow) {
+        audit.record({ accountId: order.account_id, orderId, studyId: study.id, type: 'purchase_cancelled', data: { reason: blockedNow } });
+        return blockedNow;
+      }
+      return buy(purchases.create({ order, study }), orderId, study.id);
+    });
   }
+
+  /** A direct order is already in the line of purchases. A studied one joins it now. */
+  const spend = (order, direct, job) => (direct ? job() : enqueue(order.account_id, job));
 
   async function buy(purchaseId, orderId, studyId) {
     const { state } = await purchases.run(purchaseId);
@@ -337,11 +347,11 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
       if (!restarted || event.at > cursor) fresh.push(event);
       if (event.type !== 'listed' && event.type !== 'price_changed') continue;
       for (const order of db.all(
-        `SELECT o.id, o.account_id FROM orders o JOIN users u USING (account_id)
+        `SELECT o.id, o.account_id, o.spec_json FROM orders o JOIN users u USING (account_id)
          WHERE o.status = 'active' AND o.token = ? AND u.stopped = 0 ORDER BY o.confirmed_at`,
         event.token,
       )) {
-        enqueue(order.account_id, () => considerNew(order.id, event));
+        enqueue(queueOf(order), () => considerNew(order.id, event));
       }
     }
     // Too many events to read at once: the scan of current listings covers the gap.
@@ -369,7 +379,7 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
       const fresh = listings.filter((l) => before.get(l.serial) !== l.priceTinybar);
       for (const order of orders.filter((o) => o.token === token)) {
         const { maxPriceTinybar } = JSON.parse(order.spec_json);
-        for (const listing of fresh.filter((l) => l.priceTinybar <= maxPriceTinybar)) enqueue(order.account_id, () => considerNew(order.id, listing));
+        for (const listing of fresh.filter((l) => l.priceTinybar <= maxPriceTinybar)) enqueue(queueOf(order), () => considerNew(order.id, listing));
       }
     }));
   }
@@ -385,10 +395,10 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
       await pollEvents();
       await listings;
       for (const order of db.all(
-        `SELECT o.id, o.account_id FROM orders o JOIN users u USING (account_id) WHERE o.status = 'active' AND u.stopped = 0 AND o.scanned < ?`,
+        `SELECT o.id, o.account_id, o.spec_json FROM orders o JOIN users u USING (account_id) WHERE o.status = 'active' AND u.stopped = 0 AND o.scanned < ?`,
         now() - RESCAN_MS,
       )) {
-        if (!queues.has(order.account_id)) enqueue(order.account_id, () => scan(order.id));
+        if (!queues.has(queueOf(order))) enqueue(queueOf(order), () => scan(order.id));
       }
       status.lastPollAt = now();
       status.lastError = null;
@@ -408,7 +418,7 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
       while (queues.size) await Promise.all(queues.values());
     },
     /** Looks at an order right away: when it is confirmed, resumed, or the allowance grows. */
-    scanNow: (order) => enqueue(order.account_id, () => scan(order.id)),
+    scanNow: ({ id }) => enqueue(queueOf(db.get('SELECT * FROM orders WHERE id = ?', id)), () => scan(id)),
     start() {
       // A study cannot survive a restart; it will be repeated if the NFT is still there.
       db.run(`UPDATE studies SET status = 'failed' WHERE status = 'running'`);

@@ -223,3 +223,16 @@ test('a new listing is bought even when SentX has not published its event yet', 
   await s.run();
   assert.equal(s.count('purchases'), 1);
 });
+
+test('a direct order does not wait for a study of another order', async () => {
+  let finish;
+  const s = setup({ study: () => new Promise((resolve) => (finish = () => resolve({ verdict: 'skip', valueLowHbar: 1, valueHighHbar: 2, confidencePercent: 90, headline: 'h', findings: [], risks: [], usage: {} }))) });
+  const { spec_json, ...order } = s.order();
+  s.db.insert('orders', { ...order, id: 'direct', spec_json: JSON.stringify({ ...JSON.parse(spec_json), mode: 'direct', minDiscountPercent: 0 }) });
+  s.emit(listed(7, 90));
+  await s.engine.tick();
+  for (let i = 0; i < 50 && !s.count('purchases'); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(s.db.get('SELECT order_id FROM purchases').order_id, 'direct');
+  finish();
+  await s.engine.idle();
+});
