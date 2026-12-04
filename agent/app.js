@@ -8,6 +8,7 @@ import express from 'express';
 import { AuthError } from './auth.js';
 import { readEnvelopes } from './audit.js';
 import { tinybarToHbar } from './hbar.js';
+import { PICTURE_WIDTHS } from '../web/src/image-url.js';
 import { canBuyDirectly, RuleError } from './rules.js';
 
 const COOKIE = 'sharkly_session';
@@ -49,7 +50,7 @@ function limiter(max, windowMs) {
   };
 }
 
-export function createApp({ showcase, db, auth, rules, engine, watch, audit, mirror, config, bus, now = Date.now }) {
+export function createApp({ showcase, db, auth, rules, engine, watch, audit, mirror, config, bus, pictures, traitShapes, now = Date.now }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
@@ -90,6 +91,8 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, mir
   const limitRules = limiter(80, 86_400_000);
   const limitRulesTotal = limiter(400, 86_400_000);
   const limitVerify = limiter(10, 60_000);
+  const limitPictures = limiter(600, 60_000);
+  const limitShapes = limiter(40, 60_000);
 
   const readCookie = (req) =>
     req.headers.cookie?.split(';').map((c) => c.trim().split('=')).find(([name]) => name === COOKIE)?.[1];
@@ -255,7 +258,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, mir
   async function activityOf(accountId) {
     const user = getUser(accountId);
     const { recent, ...looking } = watch.view({ since: now() - 86_400_000 });
-    const orders = db.all(`SELECT * FROM orders WHERE account_id = ? AND status != 'draft' ORDER BY created_at DESC LIMIT 10`, accountId);
+    const orders = db.all(`SELECT * FROM orders WHERE account_id = ? AND status != 'draft' AND hidden = 0 ORDER BY created_at DESC LIMIT 10`, accountId);
     const allowance = await mirror.getAllowance(accountId, config.agentAccountId).catch(() => null);
     return {
       watching: { stoppedByUser: Boolean(user.stopped), secondsSinceLastLook: looking.lastAt && Math.round((now() - looking.lastAt) / 1000), lastHours: looking.hours.filter((h) => h.checks).slice(-6) },
@@ -276,7 +279,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, mir
   }
 
   api.get('/orders', (req, res) => {
-    const orders = db.all(`SELECT * FROM orders WHERE account_id = ? AND status != 'draft' ORDER BY created_at DESC LIMIT 100`, req.accountId);
+    const orders = db.all(`SELECT * FROM orders WHERE account_id = ? AND status != 'draft' AND hidden = 0 ORDER BY created_at DESC LIMIT 100`, req.accountId);
     res.json({ orders: orders.map(viewOrder) });
   });
 
@@ -300,6 +303,8 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, mir
       onStep: (step) => bus.emit('reading', { accountId: req.accountId, ...step }),
       activity: () => activityOf(req.accountId),
     });
+    // Finding the shape of a trait takes a while, so it starts before the page asks for it.
+    for (const p of result.photos ?? []) if (p.trait) traitShapes.get(p.trait).catch(() => {});
     if (result.status !== 'ready') return res.json(result);
     const id = randomUUID();
     db.run(`DELETE FROM orders WHERE account_id = ? AND status = 'draft'`, req.accountId);
@@ -359,6 +364,17 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, mir
     });
   }
 
+  /** Takes an order out of the list. What is written on Hedera stays, and an open order ends first. */
+  api.post('/orders/:id/delete', (req, res) => {
+    const order = ownOrder(req);
+    if (['active', 'paused'].includes(order.status)) {
+      db.run(`UPDATE orders SET status = 'cancelled' WHERE id = ?`, order.id);
+      record(order, 'order_cancelled');
+    }
+    db.run('UPDATE orders SET hidden = 1 WHERE id = ?', order.id);
+    res.json({ deleted: true });
+  });
+
   api.get('/orders/:id', (req, res) => {
     const order = ownOrder(req);
     res.json({
@@ -366,6 +382,28 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, mir
       studies: db.all('SELECT * FROM studies WHERE order_id = ? ORDER BY created_at DESC LIMIT 200', order.id).map(viewStudy),
       events: db.all('SELECT * FROM events WHERE order_id = ? ORDER BY id DESC LIMIT 500', order.id).map(viewEvent),
     });
+  });
+
+  const sendPicture = (res, type, data) => res.set({ 'Content-Type': type, 'Cache-Control': 'private, max-age=604800, immutable' }).send(data);
+
+  /** A picture kept on Arweave, made smaller. */
+  api.get('/picture/:id', async (req, res) => {
+    limitPictures(req.accountId);
+    const width = Number(req.query.width);
+    if (!/^[\w-]{43}$/.test(req.params.id) || !PICTURE_WIDTHS.includes(width)) throw new HttpError(400, 'Unknown picture.');
+    const picture = await pictures(`ar://${req.params.id}`, { width });
+    if (!picture) throw new HttpError(404, 'This picture is not available.');
+    sendPicture(res, picture.type, picture.data);
+  });
+
+  /** A dark veil with the exact shape of a trait cut out, to put over a picture that has it. */
+  api.get('/trait-shape', async (req, res) => {
+    const { token, type, value } = req.query;
+    if (!/^0\.0\.\d{1,12}$/.test(token) || ![type, value].every((x) => typeof x === 'string' && x && x.length <= 120)) throw new HttpError(400, 'Unknown trait.');
+    limitShapes(req.accountId);
+    const png = await traitShapes.get({ token, type, value }).catch((err) => console.error(`[shape] ${err.message}`));
+    if (!png) throw new HttpError(404, 'This trait cannot be told apart from the rest of the picture.');
+    sendPicture(res, 'image/png', png);
   });
 
   /** Emergency stop. It takes effect at once, before the user signs the revocation. */

@@ -18,7 +18,9 @@ import { createMirror } from './mirror.js';
 import { createPurchases } from './purchases.js';
 import { createRules } from './rules.js';
 import { createWatch } from './watch.js';
+import { createPictures, loadImage } from './images.js';
 import { createShowcase } from './showcase.js';
+import { createTraitShapes } from './trait-shape.js';
 
 dotenv.config({ quiet: true });
 // Node gives each address 250 ms, too little for a slow connection.
@@ -55,9 +57,11 @@ const analyst = createAnalyst({ llm, market });
 const watch = createWatch({ db, market, bus, config });
 const engine = createEngine({ db, market, analyst, purchases, audit, watch, bus, config });
 const auth = createAuth({ db, mirror, config });
-const rules = createRules({ llm, market, mirror, config });
+const pictures = createPictures({ db });
+const traitShapes = createTraitShapes({ db, market, fetchPicture: pictures });
+const rules = createRules({ llm, market, mirror, config, fetchImage: (image) => loadImage(image, { get: pictures }) });
 const showcase = createShowcase({ market, mirror });
-const app = createApp({ showcase, db, auth, rules, engine, watch, audit, mirror, config, bus });
+const app = createApp({ showcase, db, auth, rules, engine, watch, audit, mirror, config, bus, pictures, traitShapes });
 
 const server = app.listen(config.port, config.host, () => {
   const mode = config.dryRun ? 'DRY RUN, no transaction is sent' : `LIVE on ${config.network}`;

@@ -28,6 +28,8 @@ async function setup(t, extra = {}) {
     auth: createAuth({ db, mirror, config }),
     rules: { interpret: async (c) => (c.at(-1).text === 'vague' ? { status: 'question', message: '?' } : { status: 'ready', message: 'ok', spec }) },
     engine: { status: { lastPollAt: null }, scanNow: (o) => scans.push(o.id) },
+    pictures: async (source) => (source.includes('lost') ? null : { type: 'image/webp', data: Buffer.from('x') }),
+    traitShapes: { get: async ({ value }) => (value === 'Gold' ? Buffer.from('png') : null) },
   });
   const server = app.listen(0);
   await once(server, 'listening');
@@ -54,7 +56,7 @@ test('without a session there is only login and public settings', async (t) => {
   const get = (path) => fetch(`http://localhost:${port}/api${path}`).then((r) => r.status);
   assert.equal(await get('/config'), 200);
   assert.equal(await get('/showcase'), 200);
-  for (const path of ['/me', '/orders', '/orders/x', '/live', '/watch', '/audit/key', '/audit/verify']) assert.equal(await get(path), 401, path);
+  for (const path of ['/me', '/orders', '/orders/x', '/live', '/watch', '/audit/key', '/audit/verify', '/trait-shape', `/picture/${'a'.repeat(43)}`]) assert.equal(await get(path), 401, path);
 });
 
 test('while sign-in is closed nobody gets in, not even with an old session', async (t) => {
@@ -180,4 +182,29 @@ test('a topic with chunked messages is read back whole', async () => {
     chunk(2, bytes.subarray(1023)),
   ];
   assert.deepEqual(await readTopic({ getTopicMessages: async () => page }, '0.0.1'), ['hi', text]);
+});
+
+test('deleting an order stops it and takes it out of the list, with its history kept', async (t) => {
+  const { session, db } = await setup(t);
+  const [me, other] = [session('0.0.42'), session('0.0.43')];
+  const { order } = (await me('/orders/interpret', say('a pin'))).body;
+  await me(`/orders/${order.id}/confirm`, {});
+  assert.equal((await other(`/orders/${order.id}/delete`, {})).status, 404);
+  assert.equal((await me(`/orders/${order.id}/delete`, {})).status, 200);
+  assert.deepEqual((await me('/orders')).body.orders, []);
+  assert.equal(db.get('SELECT status FROM orders').status, 'cancelled');
+  assert.ok(db.get(`SELECT COUNT(*) n FROM events WHERE type = 'order_cancelled'`).n);
+});
+
+test('the shape of a trait and the small pictures are served as images', async (t) => {
+  const { session, port } = await setup(t);
+  session('0.0.42');
+  const get = (path) => fetch(`http://localhost:${port}/api${path}`, { headers: { cookie: 'sharkly_session=token-0.0.42' } });
+  const shape = await get('/trait-shape?token=0.0.7&type=Edition&value=Gold');
+  assert.equal(shape.headers.get('content-type'), 'image/png');
+  assert.equal((await get('/trait-shape?token=0.0.7&type=Edition&value=Wood')).status, 404);
+  assert.equal((await get('/trait-shape?token=x&type=Edition&value=Gold')).status, 400);
+  assert.equal((await get(`/picture/${'a'.repeat(43)}?width=480`)).headers.get('content-type'), 'image/webp');
+  assert.equal((await get(`/picture/${'a'.repeat(43)}?width=5000`)).status, 400);
+  assert.equal((await get('/picture/short?width=480')).status, 400);
 });

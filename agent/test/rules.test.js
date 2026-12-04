@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanFocus, createRules } from '../rules.js';
+import { createRules } from '../rules.js';
 import { quickReject, traitReject } from '../filter.js';
 import { findTraits, similarTraits } from '../traits.js';
 import { loadImage } from '../images.js';
@@ -53,9 +53,6 @@ test('a direct order only has conditions that code can check', async () => {
 });
 
 test('the box around a trait stays inside the picture', () => {
-  assert.deepEqual(cleanFocus({ x: -5, y: 60, width: 50, height: 80 }), { x: 0, y: 60, width: 50, height: 40 });
-  assert.equal(cleanFocus({ x: 0, y: 0, width: 100, height: 100 }), null);
-  assert.equal(cleanFocus(null), null);
 });
 
 test('traits must exist and are stored with their exact spelling', async () => {
@@ -92,13 +89,13 @@ test('photos reach the model, and the person sees the trait it found', async () 
         const { blocks } = await tools.show_trait.run({ token: order.token, type: 'edition', value: 'gold' });
         assert.deepEqual(blocks.map((b) => b.type), ['text', 'text', 'image']);
         assert.equal((await tools.show_trait.run({ token: order.token, type: 'edition', value: 'blue' })).found, false);
-        return { answer: { status: 'question', message: 'This one?', photos: [{ id: 'p1', focus: { x: 20, y: 70, width: 60, height: 40 } }, { id: 'p9', focus: null }], order: null } };
+        return { answer: { status: 'question', message: 'This one?', photos: [{ id: 'p1', trait: { type: 'Edition', value: 'Gold' } }, { id: 'p9', trait: null }], order: null } };
       },
     },
   });
   const result = await rules.interpret([{ role: 'user', text: '', images: [{ type: 'image/jpeg', data: 'AAAA' }] }]);
   assert.deepEqual(asked[0][0].content.map((b) => b.type), ['image', 'text']);
-  assert.deepEqual(result.photos, [{ label: 'Edition: Gold', image: 'ipfs://x/1.png', focus: { x: 20, y: 70, width: 60, height: 30 } }]);
+  assert.deepEqual(result.photos, [{ label: 'Edition: Gold', image: 'ipfs://x/1.png', trait: { token: order.token, type: 'Edition', value: 'Gold' } }]);
 });
 
 test('a question gets an answer and no order', async () => {
