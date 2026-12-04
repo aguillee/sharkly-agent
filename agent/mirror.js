@@ -64,6 +64,12 @@ export function createMirror({ baseUrl, fetchImpl = fetch }) {
       return main?.result ?? null;
     },
 
+    /** Consensus time, in seconds, up to which the mirror node has data. */
+    async getLatestTimestamp() {
+      const res = await get('blocks?limit=1&order=desc');
+      return Number(res?.blocks?.[0]?.timestamp?.to?.split('.')[0] ?? 0);
+    },
+
     async isAirdropPending(sender, receiver, tokenId, serial) {
       const res = await get(
         `accounts/${sender}/airdrops/outstanding?receiver.id=${receiver}&token.id=${tokenId}&serialnumber=${serial}`,
