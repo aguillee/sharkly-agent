@@ -1,10 +1,12 @@
 // Market data from SentX, cleaned up. SentX mixes numbers and numeric strings,
 // and lists sales in several currencies; the rest of the code sees one shape.
 
-import { hbarToTinybar } from './hbar.js';
+import { hbarToTinybar, tinybarToHbar } from './hbar.js';
+import { likeness, traitKey } from './traits.js';
 
 const RANGES = [1, 7, 30, 90, 365];
 const CATALOG_MS = 10 * 60_000;
+const SUPPORTED_MS = 24 * 3600_000;
 const PAGE = 100;
 
 const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -77,26 +79,59 @@ export function createMarket({ sentx, mirror, now = Date.now }) {
     return byToken;
   }
 
+  let supportedList = { at: 0, tokens: null };
+  /** Token ids that trade on SentX, or null when the list is not available. */
+  async function getSupported() {
+    if (supportedList.tokens && now() - supportedList.at < SUPPORTED_MS) return supportedList.tokens;
+    const res = await sentx.getSupportedTokens().catch(() => null);
+    if (res?.supportedTokenList?.length) supportedList = { at: now(), tokens: new Set(res.supportedTokenList) };
+    return supportedList.tokens;
+  }
+
   const market = {
-    /** Collections by name or token id. Names outside the SentX ranking come from the mirror node. */
+    /**
+     * Collections by name or token id, the likeliest first. Names can be incomplete
+     * or misspelled: the ranking is compared loosely, and the rest of the collections
+     * that SentX supports are found through the mirror node, word by word.
+     */
     async searchCollections(query) {
-      const q = query.trim().toLowerCase();
-      const byToken = await getCatalog();
+      const q = query.trim();
+      const [byToken, supported] = await Promise.all([getCatalog(), getSupported()]);
       if (/^0\.0\.\d+$/.test(q)) {
         const known = byToken.get(q);
-        if (known) return [{ ...known, ranked: true }];
+        if (known) return [{ ...known, ranked: true, onSentx: true }];
         const token = await mirror.getToken(q);
-        return token ? [{ token: q, name: token.name, supply: num(token.total_supply), ranked: false }] : [];
+        return token ? [{ token: q, name: token.name, supply: num(token.total_supply), ranked: false, onSentx: supported?.has(q) ?? null }] : [];
       }
-      const words = q.split(/\s+/).filter(Boolean);
-      const hits = [...byToken.values()].filter((c) => words.every((w) => c.name.toLowerCase().includes(w)));
-      if (hits.length) return hits.slice(0, 8).map((c) => ({ ...c, ranked: true }));
-      const found = await mirror.searchNftTokens(q);
-      return found.slice(0, 5).map((t) => ({ token: t.token_id, name: t.name, ranked: false }));
+      const words = [...new Set(q.split(/\s+/).filter((w) => w.length > 2).map((w) => w.replace(/s$/i, '')))].slice(0, 4);
+      const score = (name) => likeness(q, name) + words.filter((w) => traitKey(name).includes(traitKey(w))).length / Math.max(1, words.length);
+      const found = new Map();
+      for (const c of byToken.values()) {
+        if (score(c.name) >= 0.45) found.set(c.token, { ...c, ranked: true, onSentx: true });
+      }
+      const lists = await Promise.all([...new Set([q, ...words])].map((text) => mirror.searchNftTokens(text).catch(() => [])));
+      for (const t of lists.flat()) {
+        if (found.has(t.token_id) || (supported && !supported.has(t.token_id))) continue;
+        found.set(t.token_id, { token: t.token_id, name: t.name, ranked: false, onSentx: supported ? true : null });
+      }
+      return [...found.values()].sort((a, b) => score(b.name) - score(a.name)).slice(0, 15);
     },
 
     async getCollection(token) {
       return (await getCatalog()).get(token) ?? null;
+    },
+
+    /** Picture, floor and cheapest listings, also for collections outside the ranking. */
+    async getOverview(token) {
+      const [known, listings] = await Promise.all([market.getCollection(token), market.getListings(token, { limit: 10 })]);
+      return {
+        token,
+        name: known?.name ?? null,
+        supply: known?.supply ?? null,
+        floor: listings.length ? tinybarToHbar(listings[0].priceTinybar) : null,
+        cover: known?.image ?? listings.find((l) => l.image)?.image ?? null,
+        cheapest: listings.slice(0, 5).map((l) => ({ serial: l.serial, name: l.name, hbar: tinybarToHbar(l.priceTinybar), image: l.image })),
+      };
     },
 
     /** HBAR listings from cheapest to most expensive, optionally with one trait. */

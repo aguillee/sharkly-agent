@@ -27,6 +27,22 @@ test('finds the traits of a serial even when burned serials shift the pages', as
   assert.ok(calls < 25, `${calls} calls`);
 });
 
+test('collections are found by approximate names, inside and outside the ranking', async () => {
+  const tokens = [{ token_id: '0.0.5', name: 'Hashly Dragons' }, { token_id: '0.0.6', name: 'Dragon copies' }];
+  const market = createMarket({
+    sentx: {
+      getTopCollections: async () => ({ collections: [{ token: '0.0.1', name: 'HANGRY BARBOONS' }, { token: '0.0.2', name: 'Wild Tigers ' }] }),
+      getSupportedTokens: async () => ({ supportedTokenList: ['0.0.1', '0.0.2', '0.0.5'] }),
+    },
+    mirror: { searchNftTokens: async (text) => tokens.filter((t) => t.name.toLowerCase().includes(text.toLowerCase())) },
+  });
+  const names = async (q) => (await market.searchCollections(q)).map((c) => c.name);
+  assert.equal((await names('hangry baboons'))[0], 'HANGRY BARBOONS');
+  assert.equal((await names('wild tiger'))[0], 'Wild Tigers');
+  // Not traded on SentX, so it never appears.
+  assert.deepEqual(await names('sanctuary dragons'), ['Hashly Dragons']);
+});
+
 test('a listing that is no longer available is not returned', async () => {
   const listing = { nftTokenAddress: '0.0.1', nftSerialId: 9, salePrice: '42', paymentToken: HBAR, isAvailableForPurchase: 1 };
   const withListings = (marketListings) => createMarket({ sentx: { getListings: async () => ({ marketListings }) } });

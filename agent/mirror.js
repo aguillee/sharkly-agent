@@ -44,9 +44,15 @@ export function createMirror({ baseUrl, fetchImpl = fetch }) {
 
     getToken: (tokenId) => get(`tokens/${tokenId}`),
 
-    async searchNftTokens(name) {
-      const res = await get(`tokens?type=NON_FUNGIBLE_UNIQUE&limit=10&name=${encodeURIComponent(name)}`);
+    async searchNftTokens(name, limit = 100) {
+      const res = await get(`tokens?type=NON_FUNGIBLE_UNIQUE&limit=${limit}&name=${encodeURIComponent(name)}`);
       return res?.tokens ?? [];
+    },
+
+    /** US dollars per HBAR, as Hedera itself uses for its fees. */
+    async getHbarUsd() {
+      const { cent_equivalent: cents, hbar_equivalent: hbars } = (await get('network/exchangerate')).current_rate;
+      return cents / hbars / 100;
     },
 
     async getNftOwner(tokenId, serial) {

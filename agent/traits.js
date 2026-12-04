@@ -20,6 +20,19 @@ export function findTraits(traits, type, value) {
     .flatMap((group) => group.values.filter((v) => sameTrait(v.value, value)).map((v) => ({ ...v, type: group.type })));
 }
 
+const pairs = (text) => {
+  const key = traitKey(text).replace(/\s/g, '');
+  return new Set(Array.from({ length: Math.max(1, key.length - 1) }, (_, i) => key.slice(i, i + 2)));
+};
+
+/** From 0 to 1, how alike two names are, so a typo still finds its collection. */
+export function likeness(a, b) {
+  const [x, y] = [pairs(a), pairs(b)];
+  let shared = 0;
+  for (const p of x) if (y.has(p)) shared++;
+  return (2 * shared) / (x.size + y.size);
+}
+
 /** Traits to offer when there is no match: same value elsewhere, or a similar word. */
 export function similarTraits(traits, type, value, max = 12) {
   const words = String(value).split(/[\s_-]+/).map(traitKey).filter((w) => w.length > 2);
