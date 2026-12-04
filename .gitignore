@@ -34,3 +34,7 @@ coverage/
 logs/
 pids/
 *.pid
+
+# ─── Sharkly v2 data (contains user keys) ─────────────────────────
+data/
+web/dist/

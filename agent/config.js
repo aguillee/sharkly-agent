@@ -1,0 +1,74 @@
+// Runtime configuration for Sharkly v2. Every limit the model must not be able
+// to change lives here, on the server.
+
+import { hbarToTinybar } from './hbar.js';
+
+const MIRRORS = {
+  mainnet: 'https://mainnet-public.mirrornode.hedera.com',
+  testnet: 'https://testnet.mirrornode.hedera.com',
+};
+
+const positive = (env, name, fallback) => {
+  const raw = env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`${name} must be a positive number, got "${raw}"`);
+  return n;
+};
+
+export function loadConfig(env = process.env) {
+  // Dry run is the default: real money needs an explicit DRY_RUN=false.
+  const dryRun = env.DRY_RUN !== 'false';
+  const network = env.HEDERA_NETWORK || 'mainnet';
+  if (!MIRRORS[network]) throw new Error(`Unsupported HEDERA_NETWORK "${network}"`);
+
+  const required = ['SENTX_API_KEY', 'ANTHROPIC_API_KEY', 'MASTER_KEY', 'AGENT_ACCOUNT_ID'];
+  if (!dryRun) {
+    required.push(
+      'AGENT_PRIVATE_KEY',
+      'SENTX_AFFILIATE_KEY',
+      'HEDERA_AFFILIATE_ACCOUNT_ID',
+      'HEDERA_AFFILIATE_PRIVATE_KEY',
+      'PUBLIC_URL',
+    );
+  }
+  const missing = required.filter((name) => !env[name]);
+  if (missing.length) throw new Error(`Missing environment variables: ${missing.join(', ')}`);
+  if (!/^[0-9a-f]{64}$/i.test(env.MASTER_KEY)) {
+    throw new Error('MASTER_KEY must be 64 hex characters. Create one with: openssl rand -hex 32');
+  }
+
+  const publicUrl = new URL(env.PUBLIC_URL || 'http://localhost:3000').origin;
+  if (!dryRun && !publicUrl.startsWith('https://')) {
+    throw new Error('PUBLIC_URL must use https when DRY_RUN=false');
+  }
+
+  return {
+    dryRun,
+    network,
+    mirrorUrl: MIRRORS[network],
+    publicUrl,
+    port: positive(env, 'PORT', 3000),
+    dbPath: env.DB_PATH || 'data/sharkly.db',
+    masterKey: Buffer.from(env.MASTER_KEY, 'hex'),
+    walletConnectProjectId: env.WALLETCONNECT_PROJECT_ID || '',
+    model: env.LLM_MODEL || 'claude-opus-5-5',
+    anthropicApiKey: env.ANTHROPIC_API_KEY,
+    agentAccountId: env.AGENT_ACCOUNT_ID,
+    agentPrivateKey: env.AGENT_PRIVATE_KEY,
+    sentx: {
+      apiKey: env.SENTX_API_KEY,
+      affiliateKey: env.SENTX_AFFILIATE_KEY,
+      affiliateAccountId: env.HEDERA_AFFILIATE_ACCOUNT_ID,
+      affiliatePrivateKey: env.HEDERA_AFFILIATE_PRIVATE_KEY,
+    },
+    limits: {
+      perPurchaseTinybar: hbarToTinybar(positive(env, 'MAX_HBAR_PER_PURCHASE', 200)),
+      perDayTinybar: hbarToTinybar(positive(env, 'MAX_HBAR_PER_USER_DAY', 300)),
+      studiesPerUserDay: positive(env, 'MAX_STUDIES_PER_USER_DAY', 30),
+      activeOrdersPerUser: positive(env, 'MAX_ACTIVE_ORDERS_PER_USER', 5),
+      maxOrderDays: 90,
+    },
+    pollMs: positive(env, 'POLL_SECONDS', 15) * 1000,
+  };
+}
