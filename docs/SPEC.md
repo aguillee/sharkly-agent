@@ -1,0 +1,93 @@
+# Sharkly v2 specification
+
+Written before the code, on 4 December 2026, at the start of ETHGlobal Agentic Markets.
+It turns the product decisions taken by Guillermo (@aguille_) into something buildable.
+
+## Starting point
+
+Sharkly v1 (May 2026, last commit `5f4ffe3`) is a chat over the SentX marketplace.
+It runs on **one operator account that belongs to whoever hosts it**, buys only when a
+person presses "confirm", forgets everything on reload and writes nothing to Hedera
+except the purchase itself.
+
+## Goal of v2
+
+Anyone connects their own wallet, writes what they want in plain language, confirms it
+once, and an agent hunts for it 24 hours a day with a spending limit enforced by Hedera.
+Every thought and action is recorded on Hedera Consensus Service, encrypted for that user.
+
+## User flow
+
+1. Connect HashPack (WalletConnect) and sign a login message. It costs nothing and moves nothing.
+2. Approve an **HBAR allowance** for the agent account. The user picks the amount.
+   This is the only signature needed to buy.
+3. Write a rule, for example *"one Earthlings pin under 90 HBAR before Christmas"*.
+4. Sharkly shows what it understood. If something is ambiguous it asks.
+   Nothing runs until the user confirms. Changing a rule means a new confirmation.
+5. From then on the agent works alone. The user can pause an order, or stop everything.
+
+## What the agent does
+
+| Step | Who decides | Detail |
+| --- | --- | --- |
+| Watch | Code | One market-wide SentX event query every 15 s for all users, with a saved cursor |
+| Filter | Code | Collection, price, traits, expiry, caps and remaining allowance |
+| Study | Claude Opus 5.5 | Looks up evidence with read-only tools, says why it consults each one, gives a value range and a confidence |
+| Guard | Code | Re-checks price and availability, and applies limits the model cannot change |
+| Buy | Code | Pull exact HBAR, buy on SentX, deliver the NFT |
+| Record | Code | Encrypted messages on the user's HCS topic |
+
+The model never holds a key, never builds a transaction and never chooses an amount.
+
+## Purchase
+
+SentX sells to the account that signs, so the agent buys and forwards the NFT:
+
+1. Pull the exact price from the user through the allowance.
+2. Ask SentX for the sale transaction and **inspect it** before signing: the agent may pay
+   at most the agreed price and must receive exactly that serial.
+3. Deliver with an HTS airdrop. If the user's account is not associated and has no free
+   slots, the airdrop stays pending and the user claims it in the wallet.
+
+Each step saves its transaction id **before** submitting. After a crash the agent asks the
+mirror node what happened instead of repeating a payment.
+
+- Purchase fails after pulling funds → refund at once.
+- Delivery fails → the NFT is shown in the panel and delivery is retried.
+- The outcome cannot be determined → the purchase stops for review. It is never repeated blindly.
+
+### Excluded collections
+
+Checked on the mirror node when the order is created and again before buying:
+royalty with **fallback fee** (forwarding the NFT would cost the user extra), fixed custom
+fees, KYC or frozen by default, paused or deleted tokens, and ERC-721 collections.
+
+## Limits enforced by code
+
+- Maximum per purchase and per user and day (beta values, set on the server).
+- Maximum price, quantity and end date of the confirmed order.
+- The allowance itself, enforced by Hedera.
+- Maximum AI studies per user and day.
+
+## Privacy
+
+- One HCS topic per user. Everything is encrypted with AES-256-GCM and a key per user.
+- The server holds those keys, so **the operator could technically read the history**.
+  The interface says so.
+- Purchases and transfers are public on Hedera, like any other transaction.
+- The user can download their key and decrypt their topic without Sharkly.
+
+## History
+
+After reconnecting, the user sees a "since your last visit" summary, each order with its
+timeline, and a record for each NFT studied, including what happened while offline.
+Each entry links to its message on HashScan.
+
+## Beta notice
+
+The NFT and its price pass through the agent account for a few seconds. The interface
+states this before the allowance is signed. Sharkly charges no fee.
+
+## Out of scope for this event
+
+Automatic sales, trading strategies, notifications, agent fees and treasury management.
