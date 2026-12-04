@@ -16,13 +16,7 @@ export function ago(ms) {
   return `${Math.round(minutes / 1440)} days ago`;
 }
 
-/** IPFS images go through the SentX image network, which already has them. */
-export function imageUrl(url) {
-  if (!url) return null;
-  if (url.startsWith('ipfs://')) return `https://sentx.b-cdn.net/${url.slice(7).split('/').map(encodeURIComponent).join('/')}?optimizer=image&width=400`;
-  if (url.startsWith('ar://')) return `https://arweave.net/${url.slice(5)}`;
-  return url.startsWith('https://') ? url : null;
-}
+export { imageUrl } from './image-url.js';
 
 export const WAITING = {
   allowance_too_low: 'Waiting for allowance. Raise it to let Sharkly buy.',
