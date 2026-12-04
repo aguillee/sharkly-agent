@@ -1,6 +1,6 @@
 // First filter, with no AI: most listings are discarded here at no cost.
 
-const sameText = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+import { sameTrait } from './traits.js';
 
 /** Checks that only need the listing itself. Returns a reason to discard it, or null. */
 export function quickReject(spec, listing, now) {
@@ -17,7 +17,7 @@ export function traitReject(spec, nft) {
   if (!spec.traits.length && spec.maxRarityRank === null) return null;
   if (!nft) return 'unknown_traits';
   for (const { type, values } of spec.traits) {
-    const ok = nft.attributes.some((a) => sameText(a.type, type) && values.some((v) => sameText(a.value, v)));
+    const ok = nft.attributes.some((a) => sameTrait(a.type, type) && values.some((v) => sameTrait(a.value, v)));
     if (!ok) return 'traits_do_not_match';
   }
   if (spec.maxRarityRank !== null && !(nft.rarityRank && nft.rarityRank <= spec.maxRarityRank)) return 'not_rare_enough';

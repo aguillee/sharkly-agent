@@ -3,6 +3,7 @@
 
 import { z } from 'zod';
 import { hbarToTinybar, tinybarToHbar } from './hbar.js';
+import { findTraits, sameTrait } from './traits.js';
 import { listingDepth, summarizeSales, tradingPatterns } from './stats.js';
 
 export const MIN_CONFIDENCE = 70;
@@ -86,17 +87,18 @@ export function createAnalyst({ llm, market, now = Date.now }) {
           description: 'One trait value: how many NFTs have it, how many are listed, its listed floor, its trait offer, and the real recent sales of NFTs with it.',
           input: z.object({ why, type: z.string(), value: z.string() }),
           run: async ({ type, value }) => {
-            const group = (await market.getTraits(token)).find((t) => t.type.toLowerCase() === type.toLowerCase());
-            const trait = group?.values.find((v) => String(v.value).toLowerCase() === value.toLowerCase());
+            const [trait, ...variants] = findTraits(await market.getTraits(token), type, value);
             if (!trait) throw new Error(`There is no trait "${type}: ${value}" in this collection`);
             const recent = (await sales()).slice(0, TRAIT_SALES);
             const withTrait = [];
             for (const sale of recent) {
               const nft = await market.getNft(token, sale.serial);
-              if (nft?.attributes.some((a) => a.type === group.type && a.value === String(trait.value))) withTrait.push(sale);
+              if (nft?.attributes.some((a) => sameTrait(a.type, type) && sameTrait(a.value, value))) withTrait.push(sale);
             }
             return {
               ...trait,
+              image: undefined,
+              ...(variants.length ? { sameTraitWrittenDifferently: variants.map(({ image, ...v }) => v) } : {}),
               salesChecked: recent.length,
               salesWithThisTrait: withTrait.length,
               summary: summarizeSales(withTrait, now()).allLoaded,

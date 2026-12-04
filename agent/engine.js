@@ -167,7 +167,7 @@ export function createEngine({ db, market, mirror, analyst, purchases, audit, bu
 
     const [trait] = spec.traits;
     const lists = trait
-      ? await Promise.all(trait.values.map((value) => market.getListings(spec.token, { trait: { type: trait.type, value } })))
+      ? await Promise.all((trait.exact ?? trait.values.map((value) => ({ type: trait.type, value }))).map((t) => market.getListings(spec.token, { trait: t })))
       : [await market.getListings(spec.token)];
     const listings = lists.flat().sort((a, b) => a.priceTinybar - b.priceTinybar);
 

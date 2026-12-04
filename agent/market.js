@@ -141,7 +141,8 @@ export function createMarket({ sentx, mirror, now = Date.now }) {
       return (Array.isArray(res.traits) ? res.traits : []).map((t) => ({
         type: t.trait_type,
         values: t.values.map((v) => ({
-          value: v.value,
+          value: String(v.rawValue ?? v.value),
+          image: v.image ?? null,
           count: num(v.count),
           listed: num(v.countListed),
           floor: num(v.floor),
