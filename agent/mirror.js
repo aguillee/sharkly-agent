@@ -46,6 +46,18 @@ export function createMirror({ baseUrl, fetchImpl = fetch }) {
 
     getToken: (tokenId) => get(`tokens/${tokenId}`),
 
+    /** Collections where the owner let this spender move every NFT ("approved for all"). */
+    async getCollectionApprovals(owner, spender) {
+      const tokens = new Set();
+      let path = `accounts/${owner}/allowances/nfts?limit=100`;
+      for (let page = 0; path && page < 10; page++) {
+        const res = await get(path);
+        for (const a of res?.allowances ?? []) if (a.spender === spender && a.approved_for_all) tokens.add(a.token_id);
+        path = res?.links?.next?.replace(/^\/api\/v1\//, '') ?? null;
+      }
+      return tokens;
+    },
+
     /** NFTs of an account, with the spender each serial is approved for. */
     async getAccountNfts(accountId, { max = 300 } = {}) {
       const nfts = [];

@@ -35,16 +35,17 @@ test('taking a listing down only removes the permission over that NFT', () => {
   assert.throws(() => inspectListing(tx, { ...expected, action: 'unlist', serial: 7 }), /other NFTs/);
 });
 
-function setup({ dryRun = false, owner = OWNER, result = 'SUCCESS', bytes = approve().toBytes() } = {}) {
+function setup({ dryRun = false, owner = OWNER, result = 'SUCCESS', bytes = approve().toBytes(), approvedForAll = false, confirmed = { success: true } } = {}) {
   const db = openDb(':memory:');
   const told = [];
   const events = [];
   const sentx = {
     requestListTx: async (p) => (told.push(['list', p]), { success: true, saleVerificationCode: 'code1', transBytes: { data: [...bytes] } }),
-    confirmList: async (p) => (told.push(['confirm', p]), { success: true }),
+    confirmList: async (p) => (told.push(['confirm', p]), confirmed),
   };
   const mirror = {
     getNftOwner: async () => owner,
+    getCollectionApprovals: async () => new Set(approvedForAll ? [TOKEN] : []),
     getToken: async () => ({ name: 'Other' }),
     getTransactionResult: async () => result,
     getAccountNfts: async () => [
@@ -93,4 +94,16 @@ test('SentX is not told when Hedera rejected the signature', async () => {
   const { id } = await listings.prepare(OWNER, { action: 'list', token: TOKEN, serial: 1079, priceHbar: 50 });
   await assert.rejects(listings.confirm(OWNER, id, `${OWNER}@1.2`), /INVALID_SIGNATURE/);
   assert.equal(told.filter(([kind]) => kind === 'confirm').length, 0);
+});
+
+test('with the collection already approved, it first tries without a signature and asks for one if SentX refuses', async () => {
+  const ok = setup({ approvedForAll: true });
+  const first = await ok.listings.prepare(OWNER, { action: 'list', token: TOKEN, serial: 1079, priceHbar: 30 });
+  assert.equal(first.approvedForAll, true);
+  assert.deepEqual(await ok.listings.confirm(OWNER, first.id, null), { done: true, tx: null });
+  assert.equal(ok.told[1][1].transactionId, 'skip');
+
+  const refused = setup({ approvedForAll: true, confirmed: { success: false, response: 'not approved' } });
+  const second = await refused.listings.prepare(OWNER, { action: 'list', token: TOKEN, serial: 1079, priceHbar: 30 });
+  assert.deepEqual(await refused.listings.confirm(OWNER, second.id, null), { done: false, needsSignature: true });
 });

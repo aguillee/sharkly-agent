@@ -177,6 +177,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     res.json({
       network: config.network,
       agentAccountId: config.agentAccountId,
+      sentxMarketAccount: config.sentxMarketAccount,
       walletConnectProjectId: config.walletConnectProjectId,
       dryRun: config.dryRun,
       signInOpen: config.signInOpen !== false,
@@ -470,6 +471,13 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     const { action = 'list', token, serial, priceHbar } = req.body ?? {};
     if (!['list', 'unlist'].includes(action)) return res.status(400).json({ error: 'Unknown action.' });
     res.json(await listings.prepare(req.accountId, { action, token: String(token ?? ''), serial: Number(serial), priceHbar: Number(priceHbar) }));
+  });
+
+  /** Whether Hedera already shows the whole collection approved for SentX, after the wallet signs it. */
+  api.get('/collection-approved', async (req, res) => {
+    const token = String(req.query.token ?? '');
+    if (!/^0\.0\.\d+$/.test(token)) return res.status(400).json({ error: 'That collection is not valid.' });
+    res.json({ approved: (await mirror.getCollectionApprovals(req.accountId, config.sentxMarketAccount)).has(token) });
   });
 
   api.post('/listings/:id/confirm', async (req, res) => {

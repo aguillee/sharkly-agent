@@ -40,13 +40,16 @@ export function createListings({ db, sentx, mirror, market, audit, config, now =
       if (!bytes.length) throw new ListingError('SentX did not send the transaction to sign.', 502);
       inspectListing(Transaction.fromBytes(Uint8Array.from(bytes)), { action, owner: accountId, token, serial, market: config.sentxMarketAccount });
     }
+    // With the whole collection already approved for SentX, the permission over this one
+    // NFT adds nothing, so the page first tries without asking the wallet (and its fee).
+    const approvedForAll = !skip && (await mirror.getCollectionApprovals(accountId, config.sentxMarketAccount).catch(() => new Set())).has(token);
     const id = randomUUID();
     db.insert('listings', {
-      id, account_id: accountId, action, token, serial,
+      id, account_id: accountId, action, token, serial, skip: skip ? 1 : 0,
       price_tb: action === 'list' ? hbarToTinybar(priceHbar) : null,
       code: res.saleVerificationCode, state: 'prepared', created_at: now(), updated_at: now(),
     });
-    return { id, skip, bytes: skip ? null : Buffer.from(bytes).toString('base64') };
+    return { id, skip, approvedForAll, bytes: skip ? null : Buffer.from(bytes).toString('base64') };
   }
 
   /** The wallet sent it. Hedera must show it went through before SentX hears about it. */
@@ -70,6 +73,10 @@ export function createListings({ db, sentx, mirror, market, audit, config, now =
     }
     const ask = { saleVerificationCode: l.code, transactionId, user_address: accountId };
     const res = l.action === 'list' ? await sentx.confirmList(ask) : await sentx.confirmUnlist(ask);
+    if (res?.success === false && !txId && !l.skip) {
+      // SentX wants its own signature after all: the listing stays ready for the wallet.
+      return { done: false, needsSignature: true };
+    }
     if (res?.success === false) {
       db.run(`UPDATE listings SET state = 'failed', tx_id = ?, error = ?, updated_at = ? WHERE id = ?`, txId, res.apimessage ?? 'refused', now(), id);
       throw new ListingError(`SentX said: ${res.apimessage || 'no reason given'}`, 502);
@@ -100,6 +107,7 @@ export function createListings({ db, sentx, mirror, market, audit, config, now =
     );
     // SentX says what is for sale. A permission over one NFT is not enough to tell: with a
     // permission over the whole collection, every listed NFT has none of its own.
+    const approved = await mirror.getCollectionApprovals(accountId, config.sentxMarketAccount).catch(() => new Set());
     const onSale = new Map((await market.getListingsBy(accountId).catch(() => [])).map((l) => [`${l.token}/${l.serial}`, l.priceTinybar]));
     // The collections with a floor first, the most valuable on top.
     return nfts
@@ -114,6 +122,7 @@ export function createListings({ db, sentx, mirror, market, audit, config, now =
           token: n.token, serial: n.serial,
           collection: c?.name ?? n.token, slug: c?.slug ?? null, cover: c?.image ?? null, floor: c?.floor ?? null,
           listed, priceHbar: price ? tinybarToHbar(price) : null,
+          collectionApproved: approved.has(n.token),
         };
       });
   }
