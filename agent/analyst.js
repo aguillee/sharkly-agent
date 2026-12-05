@@ -2,7 +2,7 @@
 // ends with a value range. `decide` then applies the rules that are not up to it.
 
 import { z } from 'zod';
-import { hbarToTinybar, tinybarToHbar } from './hbar.js';
+import { hbarToTinybar, maxToHbar, overMax, tinybarToHbar } from './hbar.js';
 import { saleFigures, traitMarket } from './research.js';
 import { listingDepth } from './stats.js';
 
@@ -102,7 +102,7 @@ export function createAnalyst({ llm, market, now = Date.now }) {
 
       const order = {
         collection: spec.collection,
-        maxPriceHbar: tinybarToHbar(spec.maxPriceTinybar),
+        maxPriceHbar: maxToHbar(spec.maxPriceTinybar),
         minDiscountPercent: spec.minDiscountPercent,
         requiredTraits: spec.traits,
         maxRarityRank: spec.maxRarityRank,
@@ -150,7 +150,7 @@ export function decide({ study, spec, listing }) {
   const ceiling = coherent ? hbarToTinybar(fairPrice ? (valueLowHbar + valueHighHbar) / 2 : valueLowHbar * (1 - spec.minDiscountPercent / 100)) : 0;
   const checks = {
     priceHbar: tinybarToHbar(listing.priceTinybar),
-    maxPriceHbar: tinybarToHbar(spec.maxPriceTinybar),
+    maxPriceHbar: maxToHbar(spec.maxPriceTinybar),
     ceilingHbar: coherent ? tinybarToHbar(ceiling) : null,
     ceilingFrom: fairPrice ? 'middle' : 'discount',
     minDiscountPercent: spec.minDiscountPercent,
@@ -164,6 +164,6 @@ export function decide({ study, spec, listing }) {
   if (!coherent) return result(false, 'incoherent_value');
   if (confidencePercent < MIN_CONFIDENCE) return result(false, 'low_confidence');
   if (listing.priceTinybar > ceiling) return result(false, 'not_cheap_enough');
-  if (listing.priceTinybar > spec.maxPriceTinybar) return result(false, 'too_expensive');
+  if (overMax(listing.priceTinybar, spec.maxPriceTinybar)) return result(false, 'too_expensive');
   return result(true, 'approved');
 }

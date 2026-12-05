@@ -7,7 +7,7 @@ import { decide } from './analyst.js';
 import { explainLookup } from './explain.js';
 import { quickReject, traitReject } from './filter.js';
 import { sameTrait } from './traits.js';
-import { tinybarToHbar } from './hbar.js';
+import { maxToHbar, overMax, tinybarToHbar } from './hbar.js';
 
 const CURSOR = 'events_cursor';
 const DAY_MS = 86_400_000;
@@ -139,7 +139,7 @@ export function createEngine({ db, market, analyst, purchases, audit, ledger, wa
 
   /** What code compared, so the person can check it. */
   const fitOf = (spec, nft) => ({
-    maxPriceHbar: tinybarToHbar(spec.maxPriceTinybar),
+    maxPriceHbar: maxToHbar(spec.maxPriceTinybar),
     rarityRank: nft?.rarityRank ?? null,
     maxRank: spec.maxRarityRank,
     attributes: nft?.attributes ?? [],
@@ -312,17 +312,17 @@ export function createEngine({ db, market, analyst, purchases, audit, ledger, wa
         data: {
           listings: listings.length,
           cheapestHbar: listings.length ? tinybarToHbar(listings[0].priceTinybar) : null,
-          withinPrice: listings.filter((l) => l.priceTinybar <= spec.maxPriceTinybar).length,
+          withinPrice: listings.filter((l) => !overMax(l.priceTinybar, spec.maxPriceTinybar)).length,
           studied,
           direct: spec.mode === 'direct',
           results,
-          maxPriceHbar: tinybarToHbar(spec.maxPriceTinybar),
+          maxPriceHbar: maxToHbar(spec.maxPriceTinybar),
           cheapest: listings.slice(0, SCAN_SHOWN).map((l) => ({
             serial: l.serial,
             name: l.name,
             image: l.image ?? null,
             priceHbar: tinybarToHbar(l.priceTinybar),
-            result: l.priceTinybar > spec.maxPriceTinybar ? 'too_expensive' : (outcomes.get(l) ?? 'not_reached'),
+            result: overMax(l.priceTinybar, spec.maxPriceTinybar) ? 'too_expensive' : (outcomes.get(l) ?? 'not_reached'),
           })),
         },
       });
@@ -381,7 +381,7 @@ export function createEngine({ db, market, analyst, purchases, audit, ledger, wa
       const fresh = listings.filter((l) => before.get(l.serial) !== l.priceTinybar);
       for (const order of orders.filter((o) => o.token === token)) {
         const { maxPriceTinybar } = JSON.parse(order.spec_json);
-        for (const listing of fresh.filter((l) => l.priceTinybar <= maxPriceTinybar)) enqueue(queueOf(order), () => considerNew(order.id, listing));
+        for (const listing of fresh.filter((l) => !overMax(l.priceTinybar, maxPriceTinybar))) enqueue(queueOf(order), () => considerNew(order.id, listing));
       }
     }));
   }

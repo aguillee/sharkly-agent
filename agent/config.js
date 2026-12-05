@@ -8,6 +8,8 @@ const MIRRORS = {
   testnet: 'https://testnet.mirrornode.hedera.com',
 };
 
+// A money limit is off unless it is set.
+const optionalHbar = (env, name) => (env[name] === undefined || env[name] === '' ? null : hbarToTinybar(positive(env, name, 0)));
 const positive = (env, name, fallback) => {
   const raw = env[name];
   if (raw === undefined || raw === '') return fallback;
@@ -71,8 +73,9 @@ export function loadConfig(env = process.env) {
     // The SentX account that moves a listed NFT when someone buys it.
     sentxMarketAccount: env.SENTX_MARKET_ACCOUNT || '0.0.10479056',
     limits: {
-      perPurchaseTinybar: hbarToTinybar(positive(env, 'MAX_HBAR_PER_PURCHASE', 200)),
-      perDayTinybar: hbarToTinybar(positive(env, 'MAX_HBAR_PER_USER_DAY', 300)),
+      // Off by default: the allowance each person signs on Hedera is the limit.
+      perPurchaseTinybar: optionalHbar(env, 'MAX_HBAR_PER_PURCHASE'),
+      perDayTinybar: optionalHbar(env, 'MAX_HBAR_PER_USER_DAY'),
       studiesPerUserDay: positive(env, 'MAX_STUDIES_PER_USER_DAY', 30),
       studiesPerDay: positive(env, 'MAX_STUDIES_PER_DAY', 300),
       activeOrdersPerUser: positive(env, 'MAX_ACTIVE_ORDERS_PER_USER', 5),

@@ -7,9 +7,10 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { AuthError } from './auth.js';
 import { readEnvelopes } from './audit.js';
-import { tinybarToHbar } from './hbar.js';
+import { maxToHbar, overMax, tinybarToHbar } from './hbar.js';
 import { PICTURE_WIDTHS } from '../web/src/image-url.js';
 import { canBuyDirectly, RuleError } from './rules.js';
+import { quickReject } from './filter.js';
 
 const COOKIE = 'sharkly_session';
 const WEB_DIST = fileURLToPath(new URL('../web/dist', import.meta.url));
@@ -126,7 +127,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
       status: o.status,
       waitingFor: o.status === 'active' ? o.status_note : null,
       rule: o.rule_text,
-      spec: { ...spec, maxPriceHbar: tinybarToHbar(maxPriceTinybar) },
+      spec: { ...spec, maxPriceHbar: maxToHbar(maxPriceTinybar) },
       canBuyDirectly: canBuyDirectly(spec),
       createdAt: o.created_at,
       confirmedAt: o.confirmed_at,
@@ -183,8 +184,8 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
       // The open topic where the agent writes every purchase it finished.
       publicRecord: ledger?.topicId() ?? null,
       limits: {
-        perPurchaseHbar: tinybarToHbar(config.limits.perPurchaseTinybar),
-        perDayHbar: tinybarToHbar(config.limits.perDayTinybar),
+        perPurchaseHbar: maxToHbar(config.limits.perPurchaseTinybar),
+        perDayHbar: maxToHbar(config.limits.perDayTinybar),
         activeOrders: config.limits.activeOrdersPerUser,
       },
     });
@@ -330,8 +331,25 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
       created_at: now(),
       expires_at: result.spec.expiresAt,
     });
-    res.json({ status: 'ready', message: result.message, photos: result.photos, steps: result.steps, reasoning: result.reasoning, order: viewOrder(db.get('SELECT * FROM orders WHERE id = ?', id)) });
+    const order = viewOrder(db.get('SELECT * FROM orders WHERE id = ?', id));
+    order.costHbar = await costOf(result.spec);
+    res.json({ status: 'ready', message: result.message, photos: result.photos, steps: result.steps, reasoning: result.reasoning, order });
   });
+
+  /**
+   * What the order needs in the allowance: its maximum for each NFT or, with no maximum,
+   * what the cheapest that fit cost now. Null when nothing fits yet.
+   */
+  async function costOf(spec) {
+    if (spec.maxPriceTinybar !== null) return tinybarToHbar(spec.maxPriceTinybar) * spec.quantity;
+    const at = Math.max(now(), spec.startsAt ?? 0);
+    const fit = (await market.getListings(spec.token).catch(() => []))
+      .filter((l) => quickReject(spec, l, at) === null)
+      .map((l) => l.priceTinybar)
+      .sort((x, y) => x - y)
+      .slice(0, spec.quantity);
+    return fit.length ? tinybarToHbar(fit.reduce((sum, p) => sum + p, 0)) : null;
+  }
 
   /** The confirmation. `mode` changes who decides, and `replaces` ends the order being changed. */
   api.post('/orders/:id/confirm', (req, res) => {

@@ -11,3 +11,8 @@ export function hbarToTinybar(hbar) {
 }
 
 export const tinybarToHbar = (tinybar) => Number(tinybar) / TINYBAR;
+
+/** A maximum that may be missing: null means no maximum. */
+export const maxToHbar = (tinybar) => (tinybar === null || tinybar === undefined ? null : tinybarToHbar(tinybar));
+/** Whether a price is above a maximum that may be missing. */
+export const overMax = (priceTinybar, maxTinybar) => maxTinybar !== null && maxTinybar !== undefined && priceTinybar > maxTinybar;

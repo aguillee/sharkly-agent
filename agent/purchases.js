@@ -194,7 +194,7 @@ export function createPurchases({ db, chain, mirror, market, audit, config, now 
     async blockedBy(order, priceTinybar) {
       const spec = JSON.parse(order.spec_json);
       const { perPurchaseTinybar, perDayTinybar } = config.limits;
-      if (priceTinybar > perPurchaseTinybar) return 'purchase_limit';
+      if (perPurchaseTinybar !== null && priceTinybar > perPurchaseTinybar) return 'purchase_limit';
       const { taken } = db.get(
         `SELECT COUNT(*) taken FROM purchases WHERE order_id = ? AND state NOT IN ('failed','refunded','refund_due','refunding')`,
         order.id,
@@ -205,7 +205,7 @@ export function createPurchases({ db, chain, mirror, market, audit, config, now 
         order.account_id,
         now() - 86_400_000,
       );
-      if (spent + priceTinybar > perDayTinybar) return 'daily_limit';
+      if (perDayTinybar !== null && spent + priceTinybar > perDayTinybar) return 'daily_limit';
       if (chain.simulated) return null;
 
       const { usable } = await mirror.getAllowance(order.account_id, config.agentAccountId);
