@@ -78,6 +78,9 @@ export function loadConfig(env = process.env) {
       perDayTinybar: optionalHbar(env, 'MAX_HBAR_PER_USER_DAY'),
       studiesPerUserDay: positive(env, 'MAX_STUDIES_PER_USER_DAY', 30),
       studiesPerDay: positive(env, 'MAX_STUDIES_PER_DAY', 300),
+      // Model tokens a day (see spend.js): per account, and for the whole server.
+      aiUnitsPerUserDay: positive(env, 'AI_UNITS_PER_USER_DAY', 3_000_000),
+      aiUnitsPerDay: positive(env, 'AI_UNITS_PER_DAY', 30_000_000),
       activeOrdersPerUser: positive(env, 'MAX_ACTIVE_ORDERS_PER_USER', 5),
       maxOrderDays: 90,
     },

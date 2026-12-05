@@ -365,7 +365,7 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
      * @param activity  returns what Sharkly is doing for this person
      * @returns { status, message, steps, reasoning, photos: [{ label, image, focus }], spec?, rule? }
      */
-    async interpret(conversation, { onStep = () => {}, activity, wallet, timeZone, accountId = null } = {}) {
+    async interpret(conversation, { onStep = () => {}, onUsage = () => {}, activity, wallet, timeZone, accountId = null } = {}) {
       const today = new Date(now()).toISOString().slice(0, 10);
       const zone = validZone(timeZone);
       const clock = zone
@@ -426,7 +426,8 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
       });
 
       for (let attempt = 1; ; attempt++) {
-        const { answer } = await llm.run(run);
+        const { answer, usage } = await llm.run(run);
+        onUsage(usage);
         if (answer.status === 'sell') {
           // Only NFTs that are really in the wallet, at a real price.
           owned ??= wallet ? await wallet() : [];

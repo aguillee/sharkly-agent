@@ -11,6 +11,7 @@ import { maxToHbar, overMax, tinybarToHbar } from './hbar.js';
 import { PICTURE_WIDTHS } from '../web/src/image-url.js';
 import { canBuyDirectly, RuleError } from './rules.js';
 import { quickReject } from './filter.js';
+import { createSpend } from './spend.js';
 
 /** With no maximum, the order pays up to today's price plus this margin. */
 const ANY_PRICE_MARGIN = 1.25;
@@ -91,6 +92,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     next();
   });
 
+  const spend = createSpend({ db, limits: config.limits, now });
   const limitLogin = limiter(20, 60_000);
   const limitRules = limiter(80, 86_400_000);
   const limitRulesTotal = limiter(400, 86_400_000);
@@ -313,9 +315,11 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     if (!valid) throw new HttpError(400, `Write your message, in up to 1,000 characters and ${MAX_PHOTOS} photos.`);
     limitRules(req.accountId);
     limitRulesTotal('all');
+    spend.check(req.accountId);
 
     const result = await rules.interpret(conversation, {
       onStep: (step) => bus.emit('reading', { accountId: req.accountId, ...step }),
+      onUsage: (usage) => spend.add(req.accountId, usage),
       activity: () => activityOf(req.accountId),
       wallet: listings && (() => listings.mine(req.accountId)),
       accountId: req.accountId,

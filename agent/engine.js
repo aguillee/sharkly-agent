@@ -8,6 +8,7 @@ import { explainLookup } from './explain.js';
 import { quickReject, traitReject } from './filter.js';
 import { sameTrait } from './traits.js';
 import { maxToHbar, overMax, tinybarToHbar } from './hbar.js';
+import { createSpend } from './spend.js';
 
 const CURSOR = 'events_cursor';
 const DAY_MS = 86_400_000;
@@ -30,6 +31,7 @@ const DISCARDED_PER_DAY = 100;
 export function createEngine({ db, market, analyst, purchases, audit, ledger, watch, bus, config, now = Date.now }) {
   const seen = new Map();
   const queues = new Map();
+  const aiSpend = createSpend({ db, limits: config.limits, now });
   const forSale = new Map(); // token -> Map(serial -> price), as of the last look
   const status = { lastPollAt: null, lastError: null, eventsSeen: 0 };
   let timer = null;
@@ -252,6 +254,7 @@ export function createEngine({ db, market, analyst, purchases, audit, ledger, wa
         },
       });
       const { usage, ...conclusion } = result;
+      aiSpend.add(order.account_id, usage);
       const decision = decide({ study: result, spec, listing });
       const record = { ...base, steps, ...conclusion, decision };
       db.run(
