@@ -61,6 +61,9 @@ export function loadConfig(env = process.env) {
     signInOpen: env.SIGN_IN !== 'closed',
     walletConnectProjectId: env.WALLETCONNECT_PROJECT_ID || '',
     model: env.LLM_MODEL || 'claude-opus-5-5',
+    // Studying an NFT is the same few lookups every time, and Sonnet decides them as Opus
+    // does at half the price; the chat keeps Opus for the open conversations.
+    studyModel: env.LLM_STUDY_MODEL || 'claude-sonnet-5-5',
     anthropicApiKey: env.ANTHROPIC_API_KEY,
     agentAccountId: env.AGENT_ACCOUNT_ID,
     agentPrivateKey: env.AGENT_PRIVATE_KEY,

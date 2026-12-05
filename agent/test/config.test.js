@@ -14,6 +14,7 @@ test('dry run is the default and needs no private key', () => {
   const config = loadConfig(base);
   assert.equal(config.dryRun, true);
   assert.equal(config.model, 'claude-opus-5-5');
+  assert.equal(config.studyModel, 'claude-sonnet-5-5');
 });
 
 test('real mode demands the agent key, SentX affiliate access and https', () => {

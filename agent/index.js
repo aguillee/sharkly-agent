@@ -57,7 +57,7 @@ const chain = config.dryRun ? createDryRunChain() : createChain({ config, mirror
 
 const audit = createAudit({ db, chain, config, bus });
 const purchases = createPurchases({ db, chain, mirror, market, audit, config });
-const analyst = createAnalyst({ llm, market });
+const analyst = createAnalyst({ llm: createLlm({ apiKey: config.anthropicApiKey, model: config.studyModel }), market });
 const watch = createWatch({ db, market, bus, config });
 const ledger = createLedger({ db, chain });
 const engine = createEngine({ db, market, analyst, purchases, audit, ledger, watch, bus, config });
@@ -74,7 +74,7 @@ const app = createApp({ showcase, db, auth, rules, engine, watch, audit, ledger,
 
 const server = app.listen(config.port, config.host, () => {
   const mode = config.dryRun ? 'DRY RUN, no transaction is sent' : `LIVE on ${config.network}`;
-  console.log(`Sharkly v2 on port ${config.port} (${mode}), agent ${config.agentAccountId}, model ${config.model}`);
+  console.log(`Sharkly v2 on port ${config.port} (${mode}), agent ${config.agentAccountId}, chat ${config.model}, studies ${config.studyModel}`);
 });
 engine.start();
 showcase();
