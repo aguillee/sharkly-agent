@@ -25,6 +25,7 @@ Entry for **ETHGlobal Agentic Markets**, Continuity Track, *Built on Hedera*.
 | 2. Buy Hashly Dragon #1079 on SentX | [HashScan](https://hashscan.io/mainnet/transaction/1796395318.694591104) |
 | 3. Airdrop it to the user's wallet | [HashScan](https://hashscan.io/mainnet/transaction/1796395330.100756273) |
 | Encrypted history of that user on HCS | [Topic 0.0.10976452](https://hashscan.io/mainnet/topic/0.0.10976452) |
+| Public record of every purchase of the agent | [Topic 0.0.10977804](https://hashscan.io/mainnet/topic/0.0.10977804) |
 
 Minutes before, a first try failed because SentX had not seen the agent's new balance yet. Sharkly
 [took the 75 HBAR](https://hashscan.io/mainnet/transaction/1796394916.027678104) and [returned them](https://hashscan.io/mainnet/transaction/1796394919.321705677) three seconds later by itself.
@@ -41,7 +42,7 @@ All the rest was built during this event, from 4 December 2026:
 | --- | --- | --- |
 | What it is | A chat that answers about SentX | An agent that works alone, 24 hours a day |
 | Whose wallet | One account, owned by whoever hosts it | Each person's own, with HashPack or another Hedera wallet |
-| Permission to spend | None. The host's key signs each purchase | An HBAR allowance, chosen by the user and enforced by Hedera |
+| Permission to spend | None. The host's key signs each purchase | An HBAR allowance, chosen by the user, enforced by Hedera and scheduled to end by itself |
 | Deciding | The person presses "confirm" every time | One confirmed order. It buys what meets it, or studies each NFT first |
 | Delivery | The NFT stays in the host's account | HTS airdrop to the user's wallet |
 | Memory | Lost on reload | Orders, studies and actions kept, also while you are away |
@@ -49,7 +50,7 @@ All the rest was built during this event, from 4 December 2026:
 | If something fails | Not handled | Saved steps, checks on the mirror node and automatic refund |
 | Asking | Exact names only | Words, typos or photos. It lights the exact shape of the trait it understood |
 | Seeing it work | Nothing happens without you | A live panel with every look at the market, hour by hour, also while you were away |
-| Tests | None | 92 |
+| Tests | None | 99 |
 
 **Reused from v1:** the SentX client inside [`plugin/`](plugin), the 22-tool Hedera Agent Kit plugin
 and the logo. During the event the plugin only got a build fix and two corrected SentX parameters.
@@ -65,7 +66,8 @@ The v1 chat still runs with `npm run v1` and has [its own README](docs/V1.md).
 | **HBAR allowance** (`AccountAllowanceApproveTransaction`) | The spending limit. One signature, revocable at any time | No |
 | **Approved transfer** | Taking the exact price of one NFT, only when it is going to be bought | No |
 | **Token Service airdrop** (`TokenAirdropTransaction`) | Delivering the NFT, even if the wallet has not associated the collection | No |
-| **Consensus Service** | One topic per user with the encrypted history | No |
+| **Scheduled transaction** (`ScheduleCreateTransaction`, wait for expiry) | The limit ends by itself after 30 days: the wallet signs it once and Hedera runs it on that date, even if Sharkly is down | No |
+| **Consensus Service** | One topic per user with the encrypted history, and one [public topic](https://hashscan.io/mainnet/topic/0.0.10977804) with every purchase the agent finished | No |
 | **Wallet message signing** | Login without transactions or passwords | No |
 | **Mirror node** | Your HBAR balance, allowances, token rules, ownership and the result of each transaction | Wallet view only |
 | **Atomic NFT sale on SentX** | The purchase | Yes |
@@ -112,6 +114,19 @@ Collections are left out when forwarding would cost the user extra or could fail
 **fallback fee**, fixed fees, KYC, frozen by default, paused or deleted. This is checked on the mirror node
 when the order is written and again before buying.
 
+### A limit that ends by itself
+
+Right after the limit, the wallet signs a second transaction: a scheduled one that sets the allowance back to zero
+in 30 days. Hedera keeps it and runs it on that date by itself, so a forgotten permission does not stay open, even if
+Sharkly is offline or gone. The panel reads the date from the mirror node and links to the schedule on HashScan.
+
+### A public record of the agent
+
+Besides the private history of each user, the agent writes every purchase it finishes, and every refund, to one
+[open topic](https://hashscan.io/mainnet/topic/0.0.10977804): the NFT, the price, whether it was decided by the order
+or after a study, and the transactions. The wallet, the order and the reasons stay out, so anyone can check how the
+agent behaves without learning who bought what from Sharkly.
+
 ### A history the user can check without Sharkly
 
 Each user has an HCS topic. Messages use AES-256-GCM with a key per user, and each one carries the hash of the
@@ -143,8 +158,8 @@ To put it on a server, follow [docs/DEPLOY.md](docs/DEPLOY.md).
 npm test
 ```
 
-The tests cover the purchase states and crashes, sale inspection, limits, login, encryption, the watcher,
-the shape of the traits and the API. They need no keys and no network.
+The tests cover the purchase states and crashes, sale inspection, limits and their end date, login, encryption,
+the public record, the watcher, the shape of the traits and the API. They need no keys and no network.
 
 ## How it understands you
 
