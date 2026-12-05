@@ -48,8 +48,8 @@ test('a direct order only has conditions that code can check', async () => {
   const { validate } = build();
   assert.equal((await validate({ ...order, mode: 'direct' })).mode, 'direct');
   assert.equal((await validate(order)).mode, 'study');
-  await assert.rejects(validate({ ...order, mode: 'direct', minDiscountPercent: 10 }), /direct order/);
-  await assert.rejects(validate({ ...order, mode: 'direct', preferences: 'a pretty one' }), /direct order/);
+  assert.equal((await validate({ ...order, mode: 'direct', minDiscountPercent: 10 })).mode, 'study');
+  assert.equal((await validate({ ...order, mode: 'direct', preferences: 'a pretty one' })).mode, 'study');
 });
 
 test('the box around a trait stays inside the picture', () => {
@@ -218,4 +218,11 @@ test('an order can start later and buys nothing before then', async () => {
   const listing = { token: order.token, serial: 1, priceTinybar: hbarToTinybar(80) };
   assert.equal(quickReject(later, listing, NOW), 'not_started');
   assert.equal(quickReject(later, listing, later.startsAt + 1), null);
+});
+
+test('an order can have no maximum price, and then nothing is too expensive for it', async () => {
+  const spec = await build().validate({ ...order, maxPriceHbar: null });
+  assert.equal(spec.maxPriceTinybar, null);
+  assert.equal(quickReject(spec, { token: order.token, serial: 1, priceTinybar: hbarToTinybar(5000) }, NOW), null);
+  await assert.rejects(build().validate({ ...order, maxPriceHbar: 0 }), /above zero/);
 });

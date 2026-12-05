@@ -43,7 +43,7 @@ const Answer = z.object({
       rule: z.string().describe('The whole order in one sentence, in the words and the language of the person'),
       token: z.string().describe('Token id of the collection, e.g. 0.0.1236771'),
       serials: z.array(z.number().int()).describe('Only when the person wants one or several specific NFTs, by number. Empty when any NFT that meets the conditions will do.'),
-      maxPriceHbar: z.number().describe('Most the user would pay for each NFT, in HBAR'),
+      maxPriceHbar: z.number().nullable().describe('Most the user would pay for each NFT, in HBAR, or null when they say the price does not matter'),
       quantity: z.number().int(),
       traits: z
         .array(z.object({ type: z.string(), values: z.array(z.string()) }))
@@ -99,7 +99,7 @@ Details:
 - Traits: look them up with get_traits. The same trait can be split between two groups such as "ROPA" and "Ropa". Call show_trait for each trait you will use or ask about and look at the picture: what it looks like counts more than its name. An NFT given by its number is looked up with show_nft.
 - One NFT or one trait. "I want #332" or "this exact one" means that NFT: put its number in serials and leave the traits empty. "One with this shirt", "one like that" or a picture sent to show a detail means the trait, worn by any NFT: use traits and leave serials empty. With a picture and no words, think about which of the two is likelier, say it, and show a picture with that trait named. Ask only when it is really unclear.
 - Pictures from the person: recognise the collection, the character, the clothes, the background, the serial number or the price on screen. Compare them with what the show tools give you.
-- Price: the maximum must come from the person. Amounts in dollars, euros or "bucks" are converted with get_hbar_price, rounding down and saying the result. If there is no amount, ask, and give the current floor as a reference. A plain maximum such as "under X" or "up to X" asks for no discount: leave it null. "A bargain" or "cheap" without a figure means 10.
+- Price: the maximum comes from the person. Amounts in dollars, euros or "bucks" are converted with get_hbar_price, rounding down and saying the result. If there is no amount, ask, and give the current floor as a reference. If they say the price does not matter ("whatever it costs", "me da igual el precio"), leave maxPriceHbar null and answer "ready": it buys the cheapest one at that moment, whatever it costs. Say so plainly in the message, with the cheapest price now, and ask them to make sure before confirming, calmly. Their allowance on Hedera is what limits the spending. A plain maximum such as "under X" or "up to X" asks for no discount: leave it null. "A bargain" or "cheap" without a figure means 10.
 - Dates: work out "before Christmas", "this week" or "in a month" from today's date.
 - Quantity is 1 unless the person says otherwise. Up to 10 NFTs in one order: "ten dragons", "sweep the five cheapest" or "all listed under 80" are one order with that quantity, and they are bought one after another, cheapest first.
 - Start time: "in two hours", "tonight at 9" or "from tomorrow" go in startsAt. Until then the order waits and buys nothing; then it looks at the market as it is at that moment.
@@ -246,8 +246,9 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
       throw new RuleError(`Sharkly cannot buy from this collection: ${problems.map((p) => PROBLEM_TEXT[p]).join('; ')}.`);
     }
     const { perPurchaseTinybar, maxOrderDays } = config.limits;
-    if (!(order.maxPriceHbar > 0)) throw new RuleError('The maximum price must be above zero.');
-    if (hbarToTinybar(order.maxPriceHbar) > perPurchaseTinybar) {
+    const anyPrice = order.maxPriceHbar === null || order.maxPriceHbar === undefined;
+    if (!anyPrice && !(order.maxPriceHbar > 0)) throw new RuleError('The maximum price must be above zero.');
+    if (!anyPrice && perPurchaseTinybar !== null && hbarToTinybar(order.maxPriceHbar) > perPurchaseTinybar) {
       throw new RuleError(`During the beta each purchase is limited to ${tinybarToHbar(perPurchaseTinybar)} HBAR.`);
     }
     if (!Number.isInteger(order.quantity) || order.quantity < 1 || order.quantity > 10) {
@@ -306,10 +307,9 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
 
     const info = await market.getCollection(order.token);
     const cover = info?.image ?? (await market.getOverview(order.token)).cover;
-    const direct = order.mode === 'direct';
-    if (direct && !canBuyDirectly({ minDiscountPercent: discount, preferences: order.preferences?.trim() })) {
-      throw new RuleError('A direct order cannot have a discount or preferences, because code cannot check them. Use mode "study", or drop them if they are already covered by the other conditions.');
-    }
+    // A discount or a preference needs judging each NFT, so such an order studies it first
+    // instead of being refused. The person still sees the mode and can change it before confirming.
+    const direct = order.mode === 'direct' && canBuyDirectly({ minDiscountPercent: discount, preferences: order.preferences?.trim() });
     return {
       mode: direct ? 'direct' : 'study',
       token: order.token,
@@ -317,7 +317,7 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
       image: cover,
       slug: info?.slug ?? null,
       royaltyPercent: royaltyPercent(token),
-      maxPriceTinybar: hbarToTinybar(order.maxPriceHbar),
+      maxPriceTinybar: anyPrice ? null : hbarToTinybar(order.maxPriceHbar),
       quantity: order.quantity,
       serials,
       named,
@@ -426,11 +426,11 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
           return reply(answer, { rule: answer.order.rule, spec: { ...spec, understanding: { message: answer.message, reasoning: answer.reasoning ?? [], steps: steps.slice(-20) } } });
         } catch (err) {
           if (!(err instanceof RuleError)) throw err;
-          if (attempt === 2) return reply({ status: 'unsupported', message: err.message });
-          // Let the model explain it, or fix it, knowing why it was rejected.
+          if (attempt === 3) return reply({ status: 'unsupported', message: err.message });
+          // Let the model fix it knowing why it was rejected, or explain it in the person's own words.
           messages.push(
             { role: 'assistant', content: JSON.stringify(answer) },
-            { role: 'user', content: `<system_check>The order was rejected: ${err.message}</system_check>` },
+            { role: 'user', content: `<system_check>The order was rejected: ${err.message} Fix the order if you can. If not, reply with status "answer" and tell the person in their language, in plain words and without field names, what stops it and what they can do instead.</system_check>` },
           );
         }
       }
