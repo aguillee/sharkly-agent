@@ -851,3 +851,34 @@ blockquote { font-size: 15px; line-height: 23px; }
 .batch-rows .picture { width: 32px; height: 32px; border-radius: 6px; }
 .batch-row-text { display: grid; min-width: 0; font-size: 14px; }
 .batch-row-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A compact side: one line per chat, orders as a small line under their chat */
+.side { gap: 10px; }
+.side button.watch-card { padding: 56px 10px 10px; gap: 4px; border-radius: 16px; }
+.side button.watch-card::before { height: 44px; border-radius: 12px; }
+.watch-card .watch-line { font-size: 12.5px; line-height: 17px; }
+.watch-card .day-bars { height: 14px; }
+.watch-card > .small { font-size: 11.5px; }
+.side .side-new { min-height: 32px; padding: 5px 8px; font-size: 13px; }
+.side-label { padding: 8px 8px 2px; font-size: 11.5px; }
+.side-orders ul { gap: 0; }
+.side-orders li > button.side-chat { padding: 5px 8px; gap: 6px; }
+.side-chat-title { font-size: 12.5px; }
+.side-chat .small { font-size: 11px; }
+.side-orders li > button:first-child:not(.side-chat) { grid-template-columns: 26px minmax(0, 1fr); gap: 8px; padding: 4px 8px; }
+.side-orders .picture { width: 26px; height: 26px; border-radius: 7px; }
+.side-order > span:first-child { font-size: 12.5px; }
+.side-order .small { font-size: 11px; line-height: 14px; }
+.side-nested > ul { margin: 0 0 2px 14px; padding-left: 6px; }
+
+.side-nested li > button:first-child:not(.side-chat) { grid-template-columns: 20px minmax(0, 1fr); padding: 3px 8px; }
+.side-nested .picture { width: 20px; height: 20px; border-radius: 5px; }
+.side-nested .side-order { display: flex; gap: 6px; align-items: baseline; }
+.side-nested .side-order > span:first-child { flex: none; font-size: 12px; }
+.side-nested .side-order > .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side .side-orders button.icon-button:not(.button) { width: 26px; height: 26px; }
+.side-end { gap: 0; padding-top: 6px; }
+.side .side-end > button:not(.button) { min-height: 30px; padding: 4px 8px; font-size: 12.5px; }
+.side-end-text { flex: 1; }
+.side-end-meta { font-variant-numeric: tabular-nums; }
+.side-end .button.stop { margin-top: 4px; min-height: 32px; font-size: 12.5px; }

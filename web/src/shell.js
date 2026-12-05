@@ -15,6 +15,12 @@ function walletLine() {
   return [inWallet, `${limitText()} to spend`].filter(Boolean).join(' · ');
 }
 
+/** The HBAR in the wallet, short enough to sit beside "Wallet". */
+function walletShort() {
+  const balance = balanceHbar();
+  return balance === null ? '' : hbar(balance);
+}
+
 const current = (on) => ({ class: on ? 'selected' : '', 'aria-current': on ? 'page' : null });
 
 function orderItem(o) {
@@ -91,8 +97,8 @@ export function sidebar() {
       icon('chat'), view !== 'chat' && state.composer.conversation.length ? 'Back to the chat' : 'New chat'),
     sideLists(),
     h('div', { class: 'side-end' },
-      h('button', { type: 'button', ...current(view === 'nfts'), onClick: () => go('nfts') }, icon('image'), h('span', { class: 'side-order' }, h('span', {}, 'Your NFTs'), h('span', { class: 'small' }, 'See them and sell them'))),
-      h('button', { type: 'button', ...current(view === 'account'), onClick: () => go('account') }, icon('wallet'), h('span', { class: 'side-order' }, h('span', {}, 'Wallet and limit'), h('span', { class: 'small' }, walletLine()))),
+      h('button', { type: 'button', ...current(view === 'nfts'), onClick: () => go('nfts') }, icon('image'), h('span', { class: 'side-end-text' }, 'Your NFTs')),
+      h('button', { type: 'button', ...current(view === 'account'), title: walletLine(), onClick: () => go('account') }, icon('wallet'), h('span', { class: 'side-end-text' }, 'Wallet'), h('span', { class: 'small side-end-meta' }, walletShort())),
       stopButton()));
 }
 
