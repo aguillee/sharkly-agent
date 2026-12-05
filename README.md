@@ -151,6 +151,13 @@ prices: when you confirm, it takes the cheapest one that fits now, adds 25%, and
 hundred times the floor is never bought by surprise. If nothing that fits is for sale, Sharkly asks for a maximum. When the allowance is
 short, the start button raises it in your wallet and starts the order in the same press.
 
+### Running costs and real counts
+
+Each new chat pays the agent 1 HBAR through the allowance, written to the user's HCS topic like everything else,
+only to cover the AI and the Hedera fees. The cover and every new chat show what Sharkly has done for everyone,
+counted from its own database: people, chats opened, actions done, NFTs bought, listed and sent. The sidebar always
+shows the agent's own HBAR, linked to HashScan.
+
 ### Working in the open
 
 While Sharkly works, the chat shows a thinking card with each lookup as it finishes and how long it took, and
@@ -249,7 +256,7 @@ Text inside pictures is treated as data, and the order still has to pass the che
 
 - **It is a beta.** The HBAR and the NFT go through the agent account for a few seconds during a purchase.
 - **Limits:** the allowance you sign is the limit. A server can add its own per purchase or per day (`MAX_HBAR_PER_PURCHASE`, `MAX_HBAR_PER_USER_DAY`).
-- **No fee.** Sharkly charges nothing.
+- **One fee, for running costs only.** Each new chat takes 1 HBAR from your allowance, paid to the agent to cover what it spends running it: the AI and the Hedera fees. A chat closes once an order, sale or send in it goes through, so the next thing starts a new chat. Purchases carry no commission (`CHAT_FEE_HBAR`, 0 turns it off).
 - **Privacy:** the history is encrypted on Hedera, but the server keeps the keys, so whoever runs it could
   read it. Purchases and transfers are public, like any other on Hedera.
 - The AI can be wrong about a price. This is not financial advice.
@@ -257,10 +264,20 @@ Text inside pictures is treated as data, and the order still has to pass the che
 
 ## Roadmap
 
-1. Buy straight from the user's allowance, with no forwarding, if SentX supports it.
-2. Accept collection offers from the chat, once SentX exposes them to affiliates.
-3. Alerts on Telegram and X when it finds or buys something.
-4. Verifiable identity for the agent with HCS-14.
+**More tools for NFTs**
+
+1. Value a whole wallet from real sales, collection by collection, and say what is worth selling.
+2. Alerts on Telegram and X when an NFT that fits appears, or when Sharkly buys or sells.
+3. Send by filter, such as "every Shipmunk with the gold hat to these three wallets", with one airdrop.
+4. Claim pending airdrops and reject spam NFTs from the chat.
+5. Verifiable identity for the agent with HCS-14.
+
+**More of SentX**
+
+1. Make and accept offers on single NFTs and on whole collections from the chat.
+2. Mint from SentX launchpad drops the moment they open, within the same allowance.
+3. Bid in SentX auctions up to a maximum and stop when it is passed.
+4. Buy straight from the user's allowance, with no forwarding, if SentX supports it.
 
 The specification was written before the code: [docs/SPEC.md](docs/SPEC.md).
 
