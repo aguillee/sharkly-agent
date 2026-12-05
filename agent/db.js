@@ -122,6 +122,15 @@ CREATE TABLE IF NOT EXISTS listings (
   updated_at  INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS listings_account ON listings(account_id, token, serial);
+CREATE TABLE IF NOT EXISTS chats (
+  id          TEXT PRIMARY KEY,
+  account_id  TEXT NOT NULL,
+  title       TEXT NOT NULL,
+  body        TEXT NOT NULL,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chats_account ON chats(account_id, updated_at);
 CREATE TABLE IF NOT EXISTS public_record (
   key         TEXT PRIMARY KEY,
   purchase_id TEXT NOT NULL,

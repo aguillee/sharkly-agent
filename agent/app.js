@@ -50,7 +50,7 @@ function limiter(max, windowMs) {
   };
 }
 
-export function createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, market, mirror, config, bus, pictures, traitShapes, now = Date.now }) {
+export function createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, chats, market, mirror, config, bus, pictures, traitShapes, now = Date.now }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
@@ -77,7 +77,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
   const api = express.Router();
   const smallJson = express.json({ limit: '64kb' });
   // Photos make this one bigger, so it is only read after checking the session.
-  api.use((req, res, next) => (req.path === '/orders/interpret' ? next() : smallJson(req, res, next)));
+  api.use((req, res, next) => (req.path === '/orders/interpret' || (req.method === 'PUT' && req.path.startsWith('/chats/')) ? next() : smallJson(req, res, next)));
   api.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     // Besides SameSite cookies: a page from another origin cannot send these.
@@ -440,6 +440,12 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
   });
 
   /** SentX prepares it and it is inspected here. The wallet signs it next. */
+  // Saved conversations, to come back to one with the same context.
+  api.get('/chats', (req, res) => res.json({ chats: chats.list(req.accountId) }));
+  api.get('/chats/:id', (req, res) => res.json(chats.get(req.accountId, req.params.id)));
+  api.put('/chats/:id', express.json({ limit: '9mb' }), (req, res) => res.json(chats.save(req.accountId, req.params.id, req.body ?? {})));
+  api.delete('/chats/:id', (req, res) => res.json({ deleted: chats.remove(req.accountId, req.params.id) }));
+
   api.post('/listings', async (req, res) => {
     const { action = 'list', token, serial, priceHbar } = req.body ?? {};
     if (!['list', 'unlist'].includes(action)) return res.status(400).json({ error: 'Unknown action.' });

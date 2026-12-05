@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createChats, titleOf } from '../chats.js';
+import { openDb } from '../db.js';
+
+const ID = '11111111-2222-3333-4444-555555555555';
+const OTHER = '66666666-7777-8888-9999-000000000000';
+const talk = [{ role: 'user', text: 'Vende mi dragón 1079 a 120' }, { role: 'assistant', text: 'Lo pongo a 120 HBAR.' }];
+
+test('a chat is kept per account and comes back with the same conversation', () => {
+  let at = 1_000;
+  const chats = createChats({ db: openDb(':memory:'), now: () => at });
+  chats.save('0.0.1', ID, { conversation: talk });
+  at = 2_000;
+  chats.save('0.0.1', OTHER, { conversation: [{ role: 'user', text: 'floor of Wild Tigers?' }] });
+  assert.deepEqual(chats.list('0.0.1').map((c) => c.id), [OTHER, ID]);
+  assert.deepEqual(chats.get('0.0.1', ID).conversation, talk);
+  assert.equal(chats.get('0.0.1', ID).title, 'Vende mi dragón 1079 a 120');
+  assert.deepEqual(chats.list('0.0.2'), []);
+  assert.throws(() => chats.get('0.0.2', ID), /not here/);
+  assert.throws(() => chats.save('0.0.2', ID, { conversation: talk }), /not valid/);
+  assert.equal(chats.remove('0.0.2', ID), false);
+  assert.equal(chats.remove('0.0.1', ID), true);
+  assert.deepEqual(chats.list('0.0.1').map((c) => c.id), [OTHER]);
+});
+
+test('a chat must be a real conversation with a valid id', () => {
+  const chats = createChats({ db: openDb(':memory:') });
+  assert.throws(() => chats.save('0.0.1', 'x', { conversation: talk }), /not valid/);
+  assert.throws(() => chats.save('0.0.1', ID, { conversation: [] }), /not valid/);
+  assert.throws(() => chats.save('0.0.1', ID, { conversation: [{ role: 'system', text: 'x' }] }), /not valid/);
+});
+
+test('the title is the first thing the person wrote, kept short', () => {
+  assert.equal(titleOf([{ role: 'user', text: '' , images: ['a'] }]), 'A photo');
+  assert.equal(titleOf([{ role: 'user', text: 'a'.repeat(80) }]).length, 58);
+});
