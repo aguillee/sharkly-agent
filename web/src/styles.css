@@ -833,3 +833,21 @@ blockquote { font-size: 15px; line-height: 23px; }
 
 .change-note { margin: 0 0 8px; }
 .side-nested > ul { padding-left: 14px; margin: 0 0 4px 10px; border-left: 1px solid rgb(234 241 242 / 14%); }
+
+/* Several NFTs in one card */
+.batch { display: grid; gap: 12px; width: min(100%, 520px); padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.batch-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; }
+.batch-stack { display: flex; align-items: center; }
+.batch-stack .picture { width: 44px; height: 44px; border-radius: 10px; border: 2px solid var(--card); box-shadow: 0 1px 2px rgb(12 36 51 / 12%); }
+.batch-stack .picture + .picture { margin-left: -16px; }
+.batch-more { margin-left: 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.batch-text { display: grid; gap: 2px; min-width: 0; }
+.batch-title { font-size: 15px; font-weight: 500; }
+.batch-action { display: flex; gap: 12px; align-items: center; }
+.batch.done .batch-title { color: var(--muted); }
+.batch details { margin-top: -4px; }
+.batch-rows { display: grid; gap: 2px; max-height: 280px; overflow-y: auto; }
+.batch-rows li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 4px 0; }
+.batch-rows .picture { width: 32px; height: 32px; border-radius: 6px; }
+.batch-row-text { display: grid; min-width: 0; font-size: 14px; }
+.batch-row-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

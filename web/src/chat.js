@@ -33,61 +33,120 @@ function message(m, last, index) {
       h('p', { class: 'says' }, m.text),
       shown.length > 0 && h('div', { class: `shown n${shown.length}` }, shown.map((p) =>
         h('figure', {}, spotlight(p.image, p.trait, readable(p.label), 640), h('figcaption', {}, readable(p.label))))),
-      m.sale && saleCard(m.sale),
-      m.sales?.length > 0 && h('div', { class: 'sale-list' },
-        m.sales.map(saleCard),
-        m.sales.filter((x) => !x.done && (x.action === 'unlist' || x.priceHbar)).length > 1 &&
-          button(m.sales.every((x) => x.action === 'unlist') ? `Take all ${m.sales.length} off sale` : `Sell all ${m.sales.filter((x) => !x.done).length}`, () => sellAllFromChat(m.sales), { kind: 'primary', name: 'sell-all' })),
-      m.sends?.length > 0 && sendList(m.sends),
+      m.sale && saleBatch([m.sale], index),
+      m.sales?.length > 0 && saleBatch(m.sales, index),
+      m.sends?.length > 0 && sendBatch(m.sends, index),
       (m.reasoning?.length > 0 || m.steps?.length > 0) && foldable(`turn-${index}`, 'How it worked this out', understanding(m)),
     ));
 }
 
-function saleCard(sale) {
-  pictureFor(sale);
-  const unlist = sale.action === 'unlist';
-  const status = sale.done ? (unlist ? 'No longer for sale' : `For sale on SentX at ${hbar(sale.priceHbar)}`)
-    : sale.listed ? `For sale now${sale.floor ? `, floor ${hbar(sale.floor)}` : ''}` : sale.floor ? `Floor ${hbar(sale.floor)}` : 'Not for sale yet';
-  const label = unlist ? 'Take it off sale' : sale.listed && !sale.done ? `Change the price to ${hbar(sale.priceHbar)}` : `Sell it for ${hbar(sale.priceHbar)}`;
-  return h('div', { class: 'sale-card' },
-    picture(state.nftInfo[nftKey(sale)]?.image ?? sale.cover, '', 240),
-    h('div', {},
-      h('p', {}, `${sale.collection} #${sale.serial}`),
-      h('p', { class: 'small' }, `${status} · ${sale.token}`),
-      !sale.done && (unlist || sale.priceHbar)
-        ? button(label, () => sellFromChat(sale), { kind: 'primary', name: unlist ? 'unsell' : 'sell' })
-        : !sale.done && h('p', { class: 'small' }, 'Tell me the price and I will prepare it'),
-      !sale.done && h('p', { class: 'small' }, 'The NFT stays in your wallet until someone buys it')));
+// Several NFTs in one message are one card: who, what and how in two lines, the pictures
+// stacked, one main button for all of them, and each one behind "See each one".
+
+const imageOf = (n) => { pictureFor(n); return state.nftInfo[nftKey(n)]?.image ?? n.image ?? n.cover; };
+const one = (list, pick) => { const values = [...new Set(list.map(pick))]; return values.length === 1 ? values[0] : null; };
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const countText = (parts) => parts.filter(([n]) => n > 0).map(([n, text]) => `${n} ${text}`).join(', ');
+
+function stack(items) {
+  const shown = items.slice(0, 5);
+  return h('div', { class: 'batch-stack', 'aria-hidden': 'true' },
+    shown.map((n) => picture(imageOf(n), '', 120)),
+    items.length > shown.length && h('span', { class: 'batch-more' }, `+${items.length - shown.length}`));
 }
 
-function sendList(cards) {
+function batch({ items, index, kind, title, lines, action, done, rows }) {
+  return h('div', { class: `batch${done ? ' done' : ''}` },
+    h('div', { class: 'batch-head' },
+      stack(items),
+      h('div', { class: 'batch-text' },
+        h('p', { class: 'batch-title' }, title),
+        lines.filter(Boolean).map((line) => (typeof line === 'string' ? h('p', { class: 'small' }, line) : line)))),
+    action && h('div', { class: 'batch-action' }, action),
+    items.length > 1 && foldable(`${kind}-${index}`, `See each one (${items.length})`, h('ul', { class: 'batch-rows' }, rows)));
+}
+
+function row(n, status, act, warn = false) {
+  return h('li', {},
+    picture(imageOf(n), '', 80),
+    h('span', { class: 'batch-row-text' }, h('span', {}, `${n.collection} #${n.serial}`), h('span', { class: warn ? 'small warn-text' : 'small' }, status)),
+    act);
+}
+
+function saleBatch(sales, index) {
+  const unlist = sales.every((x) => x.action === 'unlist');
+  const open = sales.filter((x) => !x.done && (x.action === 'unlist' || x.priceHbar));
+  const name = one(sales, (x) => x.collection) ?? 'NFTs';
+  const price = one(sales.filter((x) => x.action !== 'unlist'), (x) => x.priceHbar);
+  const relist = open.filter((x) => x.action !== 'unlist' && x.listed).length;
+  const missing = sales.filter((x) => !x.done && x.action !== 'unlist' && !x.priceHbar).length;
+  const single = sales.length === 1 ? sales[0] : null;
+  const what = single ? `${single.collection} #${single.serial}` : `${sales.length} ${name}`;
+  const done = !open.length && !missing;
+  const title = done
+    ? unlist ? `${what} no longer for sale` : `${what} for sale on SentX${price ? ` at ${hbar(price)}` : ''}`
+    : unlist ? `Take ${what} off sale` : `Sell ${what}${price ? ` at ${hbar(price)} each`.replace(single ? ' each' : '', '') : ''}`;
+  const status = (x) => x.done ? (x.action === 'unlist' ? 'No longer for sale' : `For sale at ${hbar(x.priceHbar)}`)
+    : x.action === 'unlist' ? 'Comes off sale' : !x.priceHbar ? 'Tell me the price' : x.listed ? `Now ${hbar(x.listedPrice ?? x.priceHbar)}, goes to ${hbar(x.priceHbar)}` : `${hbar(x.priceHbar)}${x.floor ? ` · floor ${hbar(x.floor)}` : ''}`;
+  return batch({
+    items: sales, index, kind: 'sale', done, title,
+    lines: [
+      !done && !unlist && 'They stay in your wallet until someone buys them'.replace('They stay', single ? 'It stays' : 'They stay').replace('buys them', single ? 'buys it' : 'buys them'),
+      !done && relist > 0 && `${plural(relist, 'is')} already for sale and gets the new price`.replace(/^(\d+) iss?/, (_, n) => `${n} ${n === '1' ? 'is' : 'are'}`),
+      missing > 0 && `${missing} without a price yet: tell me one`,
+      !done && open.length > 1 && 'One signature for the collection, or none if SentX can already list it',
+    ],
+    action: open.length > 0 && button(
+      unlist ? (open.length > 1 ? `Take all ${open.length} off sale` : 'Take it off sale') : open.length > 1 ? `Sell all ${open.length}` : `Sell it for ${hbar(open[0].priceHbar)}`,
+      () => (open.length > 1 ? sellAllFromChat(sales) : sellFromChat(open[0])), { kind: 'primary', name: open.length > 1 ? 'sell-all' : 'sell' }),
+    rows: sales.map((x) => row(x, status(x), !x.done && open.length > 1 && open.includes(x) && h('button', { type: 'button', class: 'inline-button', onClick: () => sellFromChat(x) }, 'Only this'))),
+  });
+}
+
+function sendBatch(cards, index) {
   const open = cards.filter((c) => !c.done && !c.problem);
+  const sent = cards.filter((c) => c.done);
+  const problems = cards.filter((c) => c.problem);
   const groups = new Map();
-  for (const c of open) groups.set(`${c.how}|${c.at ?? ''}`, (groups.get(`${c.how}|${c.at ?? ''}`) ?? 0) + 1);
+  for (const c of open) groups.set(`${c.how}|${c.at ?? ''}|${c.memo ?? ''}`, (groups.get(`${c.how}|${c.at ?? ''}|${c.memo ?? ''}`) ?? 0) + 1);
   const signatures = [...groups.values()].reduce((sum, n) => sum + Math.ceil(n / 10), 0);
-  return h('div', { class: 'sale-list' },
-    cards.map(sendCard),
-    open.length > 1 && button(`Send all ${open.length}`, () => sendFromChat(cards), { kind: 'primary', name: 'send-all' }),
-    open.length > 1 && h('p', { class: 'small' }, signatures > 1 ? `${signatures} signatures in your wallet, up to 10 NFTs each` : 'One signature in your wallet'));
-}
-
-function sendCard(card) {
-  pictureFor(card);
-  const status = card.problem ? card.problemText
-    : card.done ? (card.how === 'scheduled' ? `Scheduled on Hedera for ${time(card.at)}` : card.how === 'airdrop' && !card.receiverReady ? 'Airdropped. It waits until they accept it' : 'Sent')
-    : card.how === 'scheduled' ? `Hedera sends it by itself on ${time(card.at)}, even with Sharkly closed. It stays in your wallet until then`
-    : card.fallbackFee ? 'This collection charges a royalty when an NFT changes hands without a sale, so it goes as an airdrop and you pay it'
-    : card.how === 'airdrop' && !card.receiverReady ? `${card.to} has not associated ${card.collection}, so it goes as an airdrop that they accept in their wallet`
-    : 'It arrives in their wallet at once';
-  const label = card.how === 'scheduled' ? `Schedule for ${date(card.at)}` : card.how === 'airdrop' ? 'Send as airdrop' : 'Send it';
-  return h('div', { class: 'sale-card' },
-    picture(state.nftInfo[nftKey(card)]?.image ?? card.image, '', 240),
-    h('div', {},
-      h('p', {}, `${card.collection} #${card.serial} to ${card.to}`),
-      h('p', { class: card.problem ? 'small warn-text' : 'small' }, `${status} · ${card.token}`),
-      card.listed && !card.done && !card.problem && h('p', { class: 'small' }, 'It is for sale on SentX. Sending it ends that listing'),
-      card.done && card.tx && link(explorer('transaction', card.tx), 'See it on HashScan'),
-      !card.done && !card.problem && button(label, () => sendFromChat([card]), { kind: 'primary', name: 'send' })));
+  const memo = one(open, (c) => c.memo);
+  const name = one(cards, (c) => c.collection) ?? 'NFTs';
+  const to = one(cards, (c) => c.to);
+  const single = cards.length === 1 ? cards[0] : null;
+  const what = single ? `${single.collection} #${single.serial}` : `${cards.length} ${name}`;
+  const at = one(open, (c) => c.at);
+  const now = open.filter((c) => c.how === 'transfer').length;
+  const air = open.filter((c) => c.how === 'airdrop');
+  const later = open.filter((c) => c.how === 'scheduled').length;
+  const listed = open.filter((c) => c.listed).length;
+  const done = !open.length;
+  const how = (c) => c.problem ? c.problemText
+    : c.done ? (c.how === 'scheduled' ? `Scheduled for ${time(c.at)}` : c.how === 'airdrop' && !c.receiverReady ? 'Airdropped, waiting for them to accept' : 'Sent')
+    : c.how === 'scheduled' ? `On ${time(c.at)}` : c.fallbackFee ? 'Airdrop: you pay its royalty' : c.how === 'airdrop' && !c.receiverReady ? 'Airdrop they accept' : c.how === 'airdrop' ? 'Airdrop, arrives at once' : 'Arrives at once';
+  const reason = air.some((c) => !c.receiverReady) ? `${to ?? 'The receiver'} has not associated ${name === 'NFTs' ? 'the collection' : name}, so they accept the airdrop in their wallet`
+    : air.some((c) => c.fallbackFee) ? 'The collection charges a royalty when an NFT changes hands without a sale, so it goes as an airdrop and you pay it' : null;
+  const label = !open.length ? null
+    : open.length > 1 ? `Send all ${open.length}`
+    : open[0].how === 'scheduled' ? `Schedule for ${date(open[0].at)}` : open[0].how === 'airdrop' ? 'Send as airdrop' : 'Send it';
+  const firstTx = sent.find((c) => c.tx)?.tx;
+  return batch({
+    items: cards, index, kind: 'send', done,
+    title: done ? `${what} sent${to ? ` to ${to}` : ''}` : `Send ${what}${to ? ` to ${to}` : ''}${later && at ? ` on ${time(at)}` : ''}`,
+    lines: done
+      ? [countText([[sent.filter((c) => c.how === 'transfer' || (c.how === 'airdrop' && c.receiverReady)).length, 'arrived'], [sent.filter((c) => c.how === 'airdrop' && !c.receiverReady).length, 'waiting for them to accept'], [sent.filter((c) => c.how === 'scheduled').length, 'scheduled on Hedera']]),
+        firstTx && link(explorer('transaction', firstTx), 'See it on HashScan')]
+      : [
+        countText([[now, now === 1 && !air.length && !later ? 'arrives at once' : 'arrive at once'], [air.length, 'as an airdrop'], [later, 'scheduled on Hedera']]).replace(/^1 arrive at once$/, 'It arrives at once') + ` · ${signatures > 1 ? `${signatures} signatures${[...groups.values()].some((n) => n > 10) ? ', 10 NFTs at most in each' : ''}` : 'one signature'}`,
+        memo && `Memo: “${memo}”`,
+        reason,
+        later > 0 && 'Hedera sends it by itself on that date, even with Sharkly closed',
+        listed > 0 && `${plural(listed, 'is')} for sale on SentX; sending ends that listing`.replace(/^(\d+) iss?/, (_, n) => `${n} ${n === '1' ? 'is' : 'are'}`),
+        problems.length > 0 && h('p', { class: 'small warn-text' }, single ? single.problemText : `${problems.length} cannot go: ${problems[0].problemText}`),
+      ],
+    action: label && button(label, () => sendFromChat(open.length > 1 ? cards : [open[0]]), { kind: 'primary', name: open.length > 1 ? 'send-all' : 'send' }),
+    rows: cards.map((c) => row(c, how(c), !c.done && !c.problem && open.length > 1 && h('button', { type: 'button', class: 'inline-button', onClick: () => sendFromChat([c]) }, 'Only this'), Boolean(c.problem))),
+  });
 }
 
 // Collections without a cover show each NFT's own picture, fetched once.
