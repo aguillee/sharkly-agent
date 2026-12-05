@@ -63,7 +63,8 @@ export async function planSends({ mirror, owned, accountId, wanted, now = Date.n
     if (w.at) {
       const at = Date.parse(w.at);
       if (!Number.isFinite(at)) { card.problem = 'bad_date'; continue; }
-      if (at <= now + 5 * 60_000) card.at = null;
+      // Within a minute is simply now; anything later is scheduled, even a few minutes ahead.
+      if (at <= now + 60_000) card.at = null;
       else if (at > now + MAX_SCHEDULE_DAYS * DAY_MS) { card.problem = 'too_far'; continue; }
       else card.at = at;
     }

@@ -59,6 +59,8 @@ test('a date becomes a Hedera scheduled transfer, within 61 days and only if it 
   assert.equal(notReady.problem, 'schedule_not_associated');
   assert.equal(tooFar.problem, 'too_far');
   assert.equal(fallback.problem, 'schedule_fallback');
+  const [fiveMinutes] = await planSends({ mirror, owned: [nft(6)], accountId: ME, wanted: [want(6, FRIEND, { at: new Date(NOW + 5 * 60_000).toISOString() })], now: NOW });
+  assert.equal(fiveMinutes.how, 'scheduled');
   // A minute from now is simply now.
   assert.equal(soon.how, 'transfer');
   assert.equal(soon.at, null);
