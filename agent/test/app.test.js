@@ -8,7 +8,7 @@ import { createAuth } from '../auth.js';
 import { openDb } from '../db.js';
 import { createWatch } from '../watch.js';
 
-async function setup(t, extra = {}) {
+async function setup(t, extra = {}, deps = {}) {
   const db = openDb(':memory:');
   const bus = new EventEmitter();
   const config = {
@@ -30,6 +30,7 @@ async function setup(t, extra = {}) {
     engine: { status: { lastPollAt: null }, scanNow: (o) => scans.push(o.id) },
     pictures: async (source) => (source.includes('lost') ? null : { type: 'image/webp', data: Buffer.from('x') }),
     traitShapes: { get: async ({ value }) => (value === 'Gold' ? Buffer.from('png') : null) },
+    ...deps,
   });
   const server = app.listen(0);
   await once(server, 'listening');
@@ -96,6 +97,23 @@ test('nothing runs until the user confirms, and only once', async (t) => {
   const detail = (await call(`/orders/${draft.id}`)).body;
   assert.equal(detail.events[0].type, 'rule_confirmed');
   assert.equal(detail.order.spec.maxPriceHbar, 90);
+});
+
+test('"whatever it costs" pays at most today\'s price plus a quarter, and asks when nothing fits', async (t) => {
+  const spec = { token: '0.0.7', collection: 'Pins', maxPriceTinybar: null, quantity: 2, traits: [], expiresAt: Date.now() + 1e9 };
+  let listings = [1, 2, 3].map((serial, i) => ({ token: '0.0.7', serial, priceTinybar: [40e8, 10e8, 500e8][i] }));
+  const { session } = await setup(t, {}, {
+    rules: { interpret: async () => ({ status: 'ready', message: 'ok', spec }) },
+    market: { getListings: async () => listings },
+  });
+  const call = session('0.0.42');
+  const draft = (await call('/orders/interpret', say('two pins, any price'))).body.order;
+  assert.equal(draft.capHbar, 50);
+  assert.equal((await call(`/orders/${draft.id}/confirm`, {})).body.order.spec.maxPriceHbar, 50);
+  listings = [];
+  const empty = (await call('/orders/interpret', say('two pins, any price'))).body.order;
+  assert.equal(empty.capHbar, null);
+  assert.equal((await call(`/orders/${empty.id}/confirm`, {})).status, 409);
 });
 
 test('the person can change who decides before confirming, within reason', async (t) => {

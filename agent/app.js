@@ -12,6 +12,9 @@ import { PICTURE_WIDTHS } from '../web/src/image-url.js';
 import { canBuyDirectly, RuleError } from './rules.js';
 import { quickReject } from './filter.js';
 
+/** With no maximum, the order pays up to today's price plus this margin. */
+const ANY_PRICE_MARGIN = 1.25;
+
 const COOKIE = 'sharkly_session';
 const WEB_DIST = fileURLToPath(new URL('../web/dist', import.meta.url));
 const LIVE_STATES = `('active','paused')`;
@@ -336,6 +339,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     });
     const order = viewOrder(db.get('SELECT * FROM orders WHERE id = ?', id));
     order.costHbar = await costOf(result.spec);
+    order.capHbar = result.spec.maxPriceTinybar === null ? maxToHbar(await capOf(result.spec)) : null;
     // Hedera only delivers an NFT to a wallet associated with its collection.
     order.needsAssociation = !(await mirror.canReceive(req.accountId, result.spec.token).catch(() => true));
     res.json({ status: 'ready', message: result.message, photos: result.photos, steps: result.steps, reasoning: result.reasoning, order });
@@ -345,22 +349,41 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
    * What the order needs in the allowance: its maximum for each NFT or, with no maximum,
    * what the cheapest that fit cost now. Null when nothing fits yet.
    */
-  async function costOf(spec) {
-    if (spec.maxPriceTinybar !== null) return tinybarToHbar(spec.maxPriceTinybar) * spec.quantity;
+  /** The prices of the cheapest listings that fit the order now, as many as it buys. */
+  async function fitting(spec) {
     const at = Math.max(now(), spec.startsAt ?? 0);
-    const fit = (await market.getListings(spec.token).catch(() => []))
+    return (await market.getListings(spec.token).catch(() => []))
       .filter((l) => quickReject(spec, l, at) === null)
       .map((l) => l.priceTinybar)
       .sort((x, y) => x - y)
       .slice(0, spec.quantity);
+  }
+
+  async function costOf(spec) {
+    if (spec.maxPriceTinybar !== null) return tinybarToHbar(spec.maxPriceTinybar) * spec.quantity;
+    const fit = await fitting(spec);
     return fit.length ? tinybarToHbar(fit.reduce((sum, p) => sum + p, 0)) : null;
   }
 
+  /**
+   * "Whatever it costs" means at today's prices: up to the dearest of the cheapest ones that fit,
+   * plus a quarter, so a listing at a hundred times the floor is never bought by surprise.
+   */
+  async function capOf(spec) {
+    const fit = await fitting(spec);
+    return fit.length ? Math.ceil((fit.at(-1) * ANY_PRICE_MARGIN) / 1e8) * 1e8 : null;
+  }
+
   /** The confirmation. `mode` changes who decides, and `replaces` ends the order being changed. */
-  api.post('/orders/:id/confirm', (req, res) => {
+  api.post('/orders/:id/confirm', async (req, res) => {
     const order = ownOrder(req);
     if (order.status !== 'draft') throw new HttpError(409, 'This order was already confirmed.');
     const spec = JSON.parse(order.spec_json);
+    if (spec.maxPriceTinybar === null) {
+      spec.maxPriceTinybar = await capOf(spec);
+      if (spec.maxPriceTinybar === null) throw new HttpError(409, 'Nothing that fits is for sale now, so tell Sharkly the most you would pay.');
+      spec.anyPrice = true;
+    }
     const mode = req.body?.mode ?? spec.mode ?? 'study';
     if (!['direct', 'study'].includes(mode)) throw new HttpError(400, 'Choose how to buy.');
     if (mode === 'direct' && !canBuyDirectly(spec)) throw new HttpError(409, 'This order has something only a study can judge.');
@@ -405,6 +428,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     const order = viewOrder(db.get('SELECT * FROM orders WHERE id = ?', id));
     const spec = JSON.parse(old.spec_json);
     order.costHbar = await costOf(spec);
+    order.capHbar = spec.maxPriceTinybar === null ? maxToHbar(await capOf(spec)) : null;
     order.needsAssociation = !(await mirror.canReceive(req.accountId, spec.token).catch(() => true));
     res.json({ order });
   });

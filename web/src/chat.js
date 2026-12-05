@@ -182,7 +182,7 @@ function modePicker(draft) {
   return h('fieldset', { class: 'modes' },
     h('legend', {}, 'How to buy'),
     option('direct', 'Buy as soon as one fits', draft.canBuyDirectly
-      ? draft.spec.maxPriceHbar === null ? 'The cheapest one that meets this, at whatever it costs then' : `The cheapest one that meets this, up to ${hbar(draft.spec.maxPriceHbar)}, without judging the price`
+      ? draft.spec.maxPriceHbar === null ? `The cheapest one that meets this${draft.capHbar ? `, up to ${hbar(draft.capHbar)}` : ''}` : `The cheapest one that meets this, up to ${hbar(draft.spec.maxPriceHbar)}, without judging the price`
       : `Sharkly rewrites the order without what needs judging${draft.spec.preferences ? `: "${draft.spec.preferences}"` : ''}`),
     option('study', 'Study each one first', 'It reads real sales and buys only when the price is fair'));
 }
@@ -206,9 +206,9 @@ function draftPanel(draft) {
       facts(spec, { mode: state.composer.mode, sayMode: false }),
     ),
     h('div', { class: 'draft-action' },
-      spec.maxPriceHbar === null && h('p', { class: 'small' }, need != null
-        ? `No maximum price: it buys the cheapest one when it starts, whatever it costs then. Today that is ${hbar(need)}. Make sure that is what you want`
-        : 'No maximum price: it buys the cheapest one when it starts, whatever it costs then. Make sure that is what you want'),
+      spec.maxPriceHbar === null && h('p', { class: draft.capHbar ? 'small' : 'small warn-text' }, draft.capHbar
+        ? `No maximum given, so it pays at today's prices: up to ${hbar(draft.capHbar)}, the cheapest that fits now plus 25%, and never a sudden expensive listing`
+        : 'Nothing that fits is for sale now. Tell Sharkly the most you would pay, so it knows when to buy'),
       poor
         ? h('p', { class: 'small warn-text' }, `Your wallet has ${hbar(balance)} and this needs about ${hbar(need)}`)
         : short && h('p', { class: 'small' }, `Your allowance has ${hbar(left)} left. The button raises it to ${hbar(raiseTo)} in your wallet first${state.me.allowance?.endsAt ? '' : ', with two signatures: the allowance and the date it ends'}`),
