@@ -43,7 +43,7 @@ export const orderNav = () =>
 const when = (iso) => {
   const d = new Date(iso);
   const today = new Date().toDateString() === d.toDateString();
-  return today ? d.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('en', { day: 'numeric', month: 'short' });
+  return today ? d.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false }) : d.toLocaleDateString('en', { day: 'numeric', month: 'short' });
 };
 
 function chatItem(c) {
