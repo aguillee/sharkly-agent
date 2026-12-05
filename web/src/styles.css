@@ -107,7 +107,7 @@ input:not([type='radio']), textarea { font: inherit; color: inherit; }
 .side-top { display: flex; justify-content: space-between; align-items: center; padding: 0 8px; }
 .side button:not(.button) { width: 100%; border: 0; border-radius: 10px; background: none; text-align: left; }
 .side button:not(.button):hover, .side .selected, .watch-card[aria-current] { background: var(--ink-raised) !important; }
-.side .side-new, .side-end > button:not(.button) { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 8px; }
+.side .side-new, .side-end > button:not(.button), .side-wallet > button:first-child { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 8px; }
 .side svg { flex: none; }
 .side-new { font-weight: 500; }
 .watch-card { display: grid; gap: 10px; padding: 12px 8px; }
@@ -572,7 +572,7 @@ summary { font-size: 13px; }
 .side button:not(.button) { border-radius: 12px; }
 .side button:not(.button):hover { background: rgb(255 255 255 / 70%) !important; }
 .side .selected, .watch-card[aria-current] { background: #fff !important; box-shadow: var(--lift); }
-.side .side-new, .side-end > button:not(.button) { gap: 10px; min-height: 36px; padding: 7px 8px; font-size: 13.5px; }
+.side .side-new, .side-end > button:not(.button), .side-wallet > button:first-child { gap: 10px; min-height: 36px; padding: 7px 8px; font-size: 13.5px; }
 .side svg { width: 16px; height: 16px; color: var(--soft); }
 .side-orders { padding-top: 6px; border-top: 1px solid var(--line); scrollbar-color: var(--raised) transparent; }
 .side-orders li > button:first-child { grid-template-columns: 36px minmax(0, 1fr); gap: 10px; padding: 6px 8px; }
@@ -871,7 +871,7 @@ blockquote { font-size: 15px; line-height: 23px; }
 
 .side .side-orders button.icon-button:not(.button) { width: 26px; height: 26px; }
 .side-end { gap: 0; padding-top: 6px; }
-.side .side-end > button:not(.button) { min-height: 30px; padding: 4px 8px; font-size: 12.5px; }
+.side .side-end > button:not(.button), .side .side-wallet > button:first-child { min-height: 30px; padding: 4px 8px; font-size: 12.5px; }
 .side-end-text { flex: 1; }
 .side-end-meta { font-variant-numeric: tabular-nums; }
 .side-end .button.stop { margin-top: 4px; min-height: 32px; font-size: 12.5px; }
@@ -912,3 +912,9 @@ blockquote { font-size: 15px; line-height: 23px; }
 .side-ai-bar { display: block; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .side-ai-bar > span { display: block; height: 100%; border-radius: 2px; background: var(--muted); transition: width .4s ease; }
 .side-ai.near .side-ai-bar > span { background: var(--warn, #c2410c); }
+
+/* Wallet row with its own disconnect button at the end. */
+.side-wallet { display: flex; align-items: center; gap: 2px; }
+.side-wallet > button:first-child { flex: 1; min-width: 0; }
+.side .side-wallet > .icon-button { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border-radius: 8px; color: var(--muted); }
+.side .side-wallet > .icon-button:hover { color: var(--text); background: var(--line); }
