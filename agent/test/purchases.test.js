@@ -8,7 +8,7 @@ import { hbarToTinybar } from '../hbar.js';
 const USER = '0.0.4242';
 const PRICE = hbarToTinybar(90);
 
-function setup({ chain: overrides = {}, allowance = hbarToTinybar(500), agentBalance = hbarToTinybar(50), listingPrice = PRICE, quantity = 1 } = {}) {
+function setup({ chain: overrides = {}, allowance = hbarToTinybar(500), agentBalance = hbarToTinybar(50), listingPrice = PRICE, quantity = 1, seller = null, listingSeller = '0.0.50' } = {}) {
   let time = 1_800_000_000_000;
   const db = openDb(':memory:');
   const sent = [];
@@ -37,13 +37,13 @@ function setup({ chain: overrides = {}, allowance = hbarToTinybar(500), agentBal
     db, chain, wait: async () => {},
     now: () => time,
     config: { limits, agentAccountId: '0.0.1001' },
-    mirror: { getAllowance: async () => ({ usable: allowance }), getBalanceTinybar: async () => agentBalance },
-    market: { getListingOf: async () => (listingPrice === null ? null : { priceTinybar: listingPrice }) },
+    mirror: { getAllowance: async () => ({ usable: allowance }), getBalanceTinybar: async () => agentBalance, canReceive: async () => true },
+    market: { getListingOf: async () => (listingPrice === null ? null : { priceTinybar: listingPrice, seller: listingSeller }) },
     audit: { record: (e) => events.push(e) },
   };
   db.insert('users', { account_id: USER, key_wrapped: 'x', created_at: 0, last_seen_at: 0, prev_seen_at: 0 });
   db.insert('orders', {
-    id: 'o1', account_id: USER, status: 'active', rule_text: 'r', spec_json: JSON.stringify({ quantity }),
+    id: 'o1', account_id: USER, status: 'active', rule_text: 'r', spec_json: JSON.stringify({ quantity, seller }),
     token: '0.0.1', created_at: 0, expires_at: time + 1e9,
   });
   const purchases = createPurchases(deps);
@@ -75,6 +75,15 @@ test('if the listing changed, no money moves', async () => {
     assert.equal((await s.purchases.run(s.start())).state, 'failed');
     assert.deepEqual(s.sent, []);
   }
+});
+
+test('no money moves if the seller is not the one asked for', async () => {
+  for (const s of [setup({ seller: '0.0.961733' })]) {
+    assert.equal((await s.purchases.run(s.start())).state, 'failed');
+    assert.deepEqual(s.sent, []);
+  }
+  const same = setup({ seller: '0.0.50' });
+  assert.equal((await same.purchases.run(same.start())).state, 'delivered');
 });
 
 test('if the pull fails, nothing else happens', async () => {

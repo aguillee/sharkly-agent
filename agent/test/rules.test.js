@@ -150,6 +150,11 @@ test('the filter discards without calling the model', async () => {
   assert.equal(quickReject(spec, { ...listing, priceTinybar: hbarToTinybar(90.01) }, NOW), 'too_expensive');
   assert.equal(quickReject(spec, { ...listing, priceTinybar: null }, NOW), 'not_hbar');
   assert.equal(quickReject(spec, { ...listing, token: '0.0.9' }, NOW), 'other_collection');
+  const fromOne = await build().validate({ ...order, seller: '0.0.961733' });
+  assert.equal(quickReject(fromOne, { ...listing, seller: '0.0.961733' }, NOW), null);
+  assert.equal(quickReject(fromOne, { ...listing, seller: '0.0.5' }, NOW), 'other_seller');
+  assert.equal((await build().validate({ ...order, mode: 'direct', minDiscountPercent: null, preferences: null, seller: '0.0.961733' })).mode, 'direct');
+  await assert.rejects(build().validate({ ...order, seller: 'my wallet' }), /Hedera account/);
   assert.equal(quickReject(spec, listing, spec.expiresAt), 'expired');
   const nft = { attributes: [{ type: 'Edition', value: 'gold' }], rarityRank: 50 };
   assert.equal(traitReject(spec, nft), null);

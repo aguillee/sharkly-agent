@@ -62,6 +62,7 @@ export function facts(spec, { mode = spec.mode, sayMode = true } = {}) {
   return h('dl', { class: 'facts' },
     spec.serials?.length > 0 && fact(spec.serials.length > 1 ? 'Only these NFTs' : 'Only this NFT', spec.serials.map((n) => `#${n}`).join(', ')),
     spec.traits.length > 0 && fact(spec.traits.length > 1 ? 'Traits' : 'Trait', spec.traits.map(traitText).join(', ')),
+    spec.seller && fact('Seller', `Only ${spec.seller}`),
     spec.maxRarityRank && fact('Rarity', `Rank ${plain(spec.maxRarityRank)} or rarer`),
     fact('Pays up to', spec.maxPriceHbar === null ? 'Any price' : hbar(spec.maxPriceHbar)),
     fact('How many', String(spec.quantity)),

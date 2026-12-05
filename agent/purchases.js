@@ -121,7 +121,8 @@ export function createPurchases({ db, chain, mirror, market, audit, config, now 
         try {
           await chain.ensureAssociated(p.token);
           const listing = await market.getListingOf(p.token, p.serial);
-          if (listing?.priceTinybar !== p.price_tb) {
+          const seller = JSON.parse(db.get('SELECT spec_json FROM orders WHERE id = ?', p.order_id)?.spec_json ?? '{}').seller;
+          if (listing?.priceTinybar !== p.price_tb || (seller && listing.seller !== seller)) {
             move(p, 'failed', { error: 'LISTING_CHANGED' });
             log(p, 'purchase_failed', { reason: listing ? 'price_changed' : 'no_longer_listed', moneyMoved: false });
             return true;

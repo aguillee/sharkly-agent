@@ -58,6 +58,10 @@ const Answer = z.object({
         .string()
         .nullable()
         .describe('When to start looking, as an ISO date and time with offset, e.g. 2026-12-05T14:30:00+01:00. Work it out from the current time given with the first message ("in two hours", "tomorrow at 10"). Null to start right away.'),
+      seller: z
+        .string()
+        .nullable()
+        .describe('Only listings put up by this Hedera account, e.g. 0.0.961733. Null when anyone may be the seller.'),
       preferences: z.string().nullable().describe('Anything else that matters when judging an NFT and does not fit above.'),
     })
     .nullable()
@@ -89,12 +93,13 @@ Decide or ask:
 - Ask only when two readings are really plausible, or something essential is missing. Ask one question, with the options and their pictures, and say which one you think it is.
 
 Mode. Work out who decides, the person or you:
-- "direct" when the person already decided. They give conditions a program can check (collection, maximum price, traits, rarity) and want it bought as soon as something meets them: "I want one with this trait under 70", "buy the first below 100", "get me #332 traits for up to 50". The price they wrote is the price they accept, so nobody second-guesses it. This is the normal case when the conditions are clear.
+- "direct" when the person already decided. They give conditions a program can check (collection, maximum price, traits, rarity, specific numbers, who the seller is) and want it bought as soon as something meets them: "I want one with this trait under 70", "buy the first below 100", "get me #332 traits for up to 50". The price they wrote is the price they accept, so nobody second-guesses it. This is the normal case when the conditions are clear.
 - "study" when they leave part of the decision to you: they ask you to analyse, choose, advise or find a good deal, they want a discount, the price is loose ("around", "more or less", "if it is worth it"), or they care about something a program cannot check ("a nice one", "that will go up"). Those wishes go in preferences.
 - If both readings are plausible, choose "study", since it never buys more than "direct" would. The person can switch it with one click before confirming.
 - Say in the message, in plain words, whether you will buy it as soon as it meets the conditions or study each one first. In "direct", if the maximum is far above the cheapest one that fits, mention that price: the cheapest goes first, but a later one could cost up to the maximum.
 
 Details:
+- Seller. get_listings says which account put up each listing. When they want only the listings of one wallet, put that account in seller, never in preferences: it is a condition checked on every listing, so it does not need a study.
 - Collections: search_collections finds them by approximate name. Names can be copied, so prefer the one that is ranked or that fits the other clues, and look at it with show_collection when in doubt. onSentx: false means it cannot be bought here.
 - Traits: look them up with get_traits. The same trait can be split between two groups such as "ROPA" and "Ropa". Call show_trait for each trait you will use or ask about and look at the picture: what it looks like counts more than its name. An NFT given by its number is looked up with show_nft.
 - One NFT or one trait. "I want #332" or "this exact one" means that NFT: put its number in serials and leave the traits empty. "One with this shirt", "one like that" or a picture sent to show a detail means the trait, worn by any NFT: use traits and leave serials empty. With a picture and no words, think about which of the two is likelier, say it, and show a picture with that trait named. Ask only when it is really unclear.
@@ -153,13 +158,13 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
       },
     },
     get_listings: {
-      description: 'What is for sale now, cheapest first, optionally with one trait: serial, price in HBAR and when it was listed.',
+      description: 'What is for sale now, cheapest first, optionally with one trait: serial, price in HBAR, the account that listed it and when.',
       input: z.object({ token: z.string(), trait: z.object({ type: z.string(), value: z.string() }).nullable() }),
       run: async ({ token, trait }) => {
         const exact = trait ? findTraits(await market.getTraits(token), trait.type, trait.value) : [undefined];
         const lists = await Promise.all(exact.map((t) => market.getListings(token, { trait: t })));
         const all = lists.flat().sort((a, b) => a.priceTinybar - b.priceTinybar);
-        return { forSale: all.length, cheapest: all.slice(0, 15).map((l) => ({ serial: l.serial, name: l.name, hbar: tinybarToHbar(l.priceTinybar), listedAt: l.listedAt })) };
+        return { forSale: all.length, cheapest: all.slice(0, 15).map((l) => ({ serial: l.serial, name: l.name, hbar: tinybarToHbar(l.priceTinybar), seller: l.seller, listedAt: l.listedAt })) };
       },
     },
     get_offers: {
@@ -266,6 +271,8 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
     const discount = order.minDiscountPercent ?? DEFAULT_DISCOUNT;
     if (!(discount >= 0 && discount <= 80)) throw new RuleError('The minimum discount must be between 0 and 80 %.');
     if (order.maxRarityRank !== null && order.maxRarityRank < 1) throw new RuleError('The rarity rank starts at 1.');
+    const seller = order.seller?.trim() || null;
+    if (seller && !/^0\.0\.\d+$/.test(seller)) throw new RuleError('The seller must be a Hedera account such as 0.0.961733.');
 
     let startsAt = null;
     if (order.startsAt) {
@@ -326,6 +333,7 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
       minDiscountPercent: discount,
       startsAt,
       expiresAt,
+      seller,
       preferences: order.preferences?.trim().slice(0, 500) || null,
     };
   }
