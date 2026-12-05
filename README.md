@@ -67,7 +67,7 @@ The v1 chat still runs with `npm run v1` and has [its own README](docs/V1.md).
 | **Token Service airdrop** (`TokenAirdropTransaction`) | Delivering the NFT, even if the wallet has not associated the collection | No |
 | **Consensus Service** | One topic per user with the encrypted history | No |
 | **Wallet message signing** | Login without transactions or passwords | No |
-| **Mirror node** | Allowances, token rules, ownership and the result of each transaction | Wallet view only |
+| **Mirror node** | Your HBAR balance, allowances, token rules, ownership and the result of each transaction | Wallet view only |
 | **Atomic NFT sale on SentX** | The purchase | Yes |
 
 ## How it works
