@@ -39,7 +39,8 @@ export function sendTransaction({ owner, items, how, at, memo = '' }) {
   const tx = how === 'scheduled'
     ? new ScheduleCreateTransaction()
       .setScheduledTransaction(body)
-      .setExpirationTime(Timestamp.fromDate(new Date(at)))
+      // Signing several batches takes time, so a date that has just passed moves a minute ahead.
+      .setExpirationTime(Timestamp.fromDate(new Date(Math.max(at, Date.now() + 60_000))))
       .setWaitForExpiry(true)
       .setScheduleMemo(memo || 'Sharkly: NFTs sent on the date you chose')
     : body;
