@@ -427,6 +427,14 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     res.json({ name: nft?.name ?? null, image: nft?.image ?? null, rarityRank: nft?.rarityRank ?? null });
   });
 
+  /** Open offers that would buy this NFT now: on it, on the collection and on its traits. */
+  api.get('/offers', async (req, res) => {
+    const token = String(req.query.token ?? '');
+    const serial = Number(req.query.serial);
+    if (!/^0\.0\.\d+$/.test(token) || !Number.isInteger(serial)) return res.status(400).json({ error: 'That NFT is not valid.' });
+    res.json({ offers: await market.getOffersFor(token, serial).catch(() => null) });
+  });
+
   api.get('/my-nfts', async (req, res) => {
     res.json({ nfts: await listings.mine(req.accountId) });
   });

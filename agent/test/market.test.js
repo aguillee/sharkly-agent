@@ -63,3 +63,17 @@ test('collections that would cost the user extra are refused', () => {
   assert.deepEqual(collectionProblems(null), ['not_found']);
   assert.deepEqual(collectionProblems({ type: 'FUNGIBLE_COMMON' }), ['not_nft']);
 });
+
+test('the offers that would buy an NFT now come from the NFT, the collection and its own traits, highest first', async () => {
+  const market = createMarket({ sentx: {} });
+  market.getNft = async () => ({ attributes: [{ type: 'Alas', value: 'Electric' }, { type: 'Ojos', value: 'Gafas' }] });
+  market.getCollection = async () => ({ bestCollectionOffer: 64 });
+  market.getTraits = async () => [
+    { type: 'ALAS', values: [{ value: 'Electric', offer: 250 }, { value: 'Fuego', offer: 300 }] },
+    { type: 'Ojos', values: [{ value: 'Gafas', offer: null }] },
+  ];
+  market.getOffers = async () => [{ hbar: 90, at: '2026-12-05T09:00:00Z' }];
+  const offers = await market.getOffersFor('0.0.1', 7);
+  assert.deepEqual(offers.map((o) => [o.kind, o.hbar]), [['trait', 250], ['nft', 90], ['collection', 64]]);
+  assert.deepEqual(offers[0].trait, { type: 'ALAS', value: 'Electric' });
+});

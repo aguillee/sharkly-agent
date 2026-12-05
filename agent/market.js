@@ -255,6 +255,29 @@ export function createMarket({ sentx, mirror, now = Date.now }) {
         .map((o) => ({ hbar: Number(o.offeredPrice), at: utc(o.offerDate) }));
     },
 
+    /**
+     * Every open offer that would buy this NFT now: on the NFT itself, on the whole collection,
+     * and on each trait it has. Highest first, so the first one is what it can be sold for at once.
+     */
+    async getOffersFor(token, serial) {
+      const [nft, collection, traits, own] = await Promise.all([
+        market.getNft(token, serial),
+        market.getCollection(token),
+        market.getTraits(token).catch(() => []),
+        market.getOffers(token, serial).catch(() => []),
+      ]);
+      const key = (type, value) => `${String(type).toLowerCase()}=${String(value).toLowerCase()}`;
+      const has = new Set((nft?.attributes ?? []).map((a) => key(a.type, a.value)));
+      const offers = [
+        ...own.map((o) => ({ kind: 'nft', hbar: o.hbar, at: o.at })),
+        ...(collection?.bestCollectionOffer ? [{ kind: 'collection', hbar: collection.bestCollectionOffer }] : []),
+        ...traits.flatMap((t) => t.values
+          .filter((v) => v.offer && has.has(key(t.type, v.value)))
+          .map((v) => ({ kind: 'trait', trait: { type: t.type, value: v.value }, hbar: v.offer }))),
+      ];
+      return offers.filter((o) => o.hbar > 0).sort((a, b) => b.hbar - a.hbar);
+    },
+
     /** Market-wide events after `sinceUnix`, oldest first. */
     async getEventsSince(sinceUnix, { maxPages = 20 } = {}) {
       const events = [];
