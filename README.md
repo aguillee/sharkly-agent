@@ -285,6 +285,23 @@ Text inside pictures is treated as data, and the order still has to pass the che
 
 The specification was written before the code: [docs/SPEC.md](docs/SPEC.md).
 
+## How AI was used
+
+- **Product and decisions: Guillermo.** What Sharkly does, its limits, the chat fee, what closes a chat, what is
+  left for the roadmap, and every trade-off along the way were his calls. He tested every flow on Hedera mainnet
+  with his own wallets and real HBAR, and asked for fixes when something failed.
+- **Code: written with Claude Code** (Anthropic's coding assistant) following his instructions, one small commit per
+  change, which he reviewed and deployed. This covers most of `agent/` and `web/`, the tests and this README.
+- **Planning: [docs/SPEC.md](docs/SPEC.md)** was drafted with Claude from his product decisions on 4 December,
+  before any v2 code, and the work followed it. No spec tool (OpenSpec, Kiro, spec-kit) was used.
+- **Assets:** the swimming shark on the site was generated with ElevenLabs. NFT images belong to their collections.
+- **Inside the product:** Claude Opus 5.5 reads the chat and turns it into orders, and Claude Sonnet 5.5 studies
+  NFTs before a studied purchase. Their prompts are in [agent/llm.js](agent/llm.js),
+  [agent/analyst.js](agent/analyst.js) and [agent/rules.js](agent/rules.js). The AI never holds a key, builds a
+  transaction or picks an amount on its own.
+- **Demo video:** screen recordings and voice by Guillermo. The edit was put together with ffmpeg scripts written
+  with Claude Code.
+
 ## Author and license
 
 [Guillermo Cámara](https://x.com/aguille_), Hedera ambassador in Spain. [MIT](LICENSE).
