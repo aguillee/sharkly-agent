@@ -2,6 +2,9 @@ import { checkHistory, setAllowance, signOut, startAgain, stopEverything } from 
 import { render, state } from './store.js';
 import { button, explorer, foldable, h, hbar, link, notice } from './ui.js';
 
+/** HBAR in the user's wallet, read from the mirror node, or null when Hedera is not answering. */
+export const balanceHbar = () => state.me.allowance?.balanceHbar ?? null;
+
 /** What is left to spend, in a few words. */
 export function limitText() {
   if (state.settings.dryRun) return 'Simulation';
@@ -55,19 +58,29 @@ function recordSection() {
       ]));
 }
 
-export function accountView() {
+/** The connected wallet and its HBAR, straight from the mirror node. */
+function walletSection() {
   const { me, settings } = state;
+  const balance = balanceHbar();
+  return h('section', {},
+        h('div', {}, h('h2', {}, 'Your wallet'), h('p', { class: 'small' }, `Read from Hedera each time you open Sharkly. Limits of this beta: ${hbar(settings.limits.perPurchaseHbar)} per purchase and ${hbar(settings.limits.perDayHbar)} a day.`)),
+        h('div', {},
+          h('p', { class: 'figure' }, balance === null ? 'Not available' : hbar(balance)),
+          h('p', { class: 'small' }, link(explorer('account', me.accountId), me.accountId)),
+          h('div', { class: 'row' }, button('Sign out', signOut))));
+}
+
+export function accountView() {
+  const { me } = state;
   return h('main', { class: 'page narrow' },
     h('header', { class: 'page-head' }, h('h1', {}, 'Wallet and limit')),
     notice(),
     h('div', { class: 'settings' },
+      walletSection(),
       limitSection(),
       recordSection(),
       h('section', {},
         h('div', {}, h('h2', {}, 'Emergency stop'), h('p', { class: 'small' }, 'Stops every order at once. Nothing is bought until you start it again.')),
-        h('div', {}, me.stopped ? button('Start again', startAgain, { kind: 'primary', name: 'start' }) : button('Stop everything', stopEverything, { kind: 'danger', name: 'stop' }))),
-      h('section', {},
-        h('div', {}, h('h2', {}, 'Your wallet'), h('p', { class: 'small' }, `Limits of this beta: ${hbar(settings.limits.perPurchaseHbar)} per purchase and ${hbar(settings.limits.perDayHbar)} a day.`)),
-        h('div', {}, h('p', { class: 'figure' }, link(explorer('account', me.accountId), me.accountId)), h('div', { class: 'row' }, button('Sign out', signOut))))),
+        h('div', {}, me.stopped ? button('Start again', startAgain, { kind: 'primary', name: 'start' }) : button('Stop everything', stopEverything, { kind: 'danger', name: 'stop' })))),
   );
 }

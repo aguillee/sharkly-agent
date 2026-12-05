@@ -1,11 +1,19 @@
 import { deleteOrder, go, newChat, openOrder, pulse, startAgain, stopEverything } from './actions.js';
-import { limitText } from './account.js';
+import { balanceHbar, limitText } from './account.js';
 import { dayBars } from './live.js';
 import { statusOf } from './order.js';
 import { render, state } from './store.js';
 import { button, coverOf, h, hbar, icon, iconButton, picture, titleOf } from './ui.js';
 
 const brand = () => h('span', { class: 'brand' }, h('img', { src: '/shark.png', alt: '', width: 32, height: 32 }), 'Sharkly');
+
+/** Under "Wallet and limit": the HBAR in the wallet and, with real money, what Sharkly may still take. */
+function walletLine() {
+  const balance = balanceHbar();
+  const inWallet = balance === null ? null : `${hbar(balance)} in wallet`;
+  if (state.settings.dryRun) return inWallet ?? 'No money moves';
+  return [inWallet, `${limitText()} to spend`].filter(Boolean).join(' · ');
+}
 
 const current = (on) => ({ class: on ? 'selected' : '', 'aria-current': on ? 'page' : null });
 
@@ -42,7 +50,7 @@ export function sidebar() {
       icon('chat'), view !== 'chat' && state.composer.conversation.length ? 'Back to the chat' : 'New chat'),
     orderNav(),
     h('div', { class: 'side-end' },
-      h('button', { type: 'button', ...current(view === 'account'), onClick: () => go('account') }, icon('wallet'), h('span', { class: 'side-order' }, h('span', {}, 'Wallet and limit'), h('span', { class: 'small' }, state.settings.dryRun ? 'No money moves' : `${limitText()} left to spend`))),
+      h('button', { type: 'button', ...current(view === 'account'), onClick: () => go('account') }, icon('wallet'), h('span', { class: 'side-order' }, h('span', {}, 'Wallet and limit'), h('span', { class: 'small' }, walletLine()))),
       stopButton()));
 }
 
