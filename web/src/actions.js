@@ -106,7 +106,10 @@ async function saveChat() {
 export async function openChat(id, { quiet = false } = {}) {
   try {
     const chat = await get(`/chats/${id}`);
-    state.composer = { ...emptyComposer(), chatId: chat.id, conversation: chat.conversation, draft: chat.draft?.order ?? null, mode: chat.draft?.mode ?? null };
+    // A draft that was confirmed or replaced since is not offered again.
+    const saved = chat.draft?.order ?? null;
+    const live = saved && (await get(`/orders/${saved.id}`).catch(() => null))?.order?.status === 'draft';
+    state.composer = { ...emptyComposer(), chatId: chat.id, conversation: chat.conversation, draft: live ? saved : null, mode: live ? chat.draft.mode : null };
     remember(chat.id);
     if (!quiet) go('chat');
   } catch (err) {
