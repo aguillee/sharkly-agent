@@ -51,7 +51,7 @@ All the rest was built during this event, from 4 December 2026:
 | Asking | Exact names only | Words, typos or photos. It lights the exact shape of the trait it understood |
 | Seeing it work | Nothing happens without you | A live panel with every look at the market, hour by hour, also while you were away |
 | Selling | Not possible | Ask in the chat to sell an NFT of yours, change its price or take it off sale. Your wallet signs and the NFT stays with you until someone buys it |
-| Tests | None | 106 |
+| Tests | None | 107 |
 
 **Reused from v1:** the SentX client inside [`plugin/`](plugin), the 22-tool Hedera Agent Kit plugin
 and the logo. During the event the plugin only got a build fix and two corrected SentX parameters.
