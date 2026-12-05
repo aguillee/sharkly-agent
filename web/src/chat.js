@@ -136,7 +136,7 @@ function sendBatch(cards, index) {
     title: done ? `${what} sent${to ? ` to ${to}` : ''}` : `Send ${what}${to ? ` to ${to}` : ''}${later && at ? ` on ${time(at)}` : ''}`,
     lines: done
       ? [countText([[sent.filter((c) => c.how === 'transfer' || (c.how === 'airdrop' && c.receiverReady)).length, 'arrived'], [sent.filter((c) => c.how === 'airdrop' && !c.receiverReady).length, 'waiting for them to accept'], [sent.filter((c) => c.how === 'scheduled').length, 'scheduled on Hedera']]),
-        firstTx && link(explorer('transaction', firstTx), 'See it on HashScan')]
+        sentProof(sent)]
       : [
         countText([[now, now === 1 && !air.length && !later ? 'arrives at once' : 'arrive at once'], [air.length, 'as an airdrop'], [later, 'scheduled on Hedera']]).replace(/^1 arrive at once$/, 'It arrives at once') + ` · ${signatures > 1 ? `${signatures} signatures${[...groups.values()].some((n) => n > 10) ? ', 10 NFTs at most in each' : ''}` : 'one signature'}`,
         memo && `Memo: “${memo}”`,
@@ -148,6 +148,21 @@ function sendBatch(cards, index) {
     action: label && button(label, () => sendFromChat(open.length > 1 ? cards : [open[0]]), { kind: 'primary', name: open.length > 1 ? 'send-all' : 'send' }),
     rows: cards.map((c) => row(c, how(c), !c.done && !c.problem && open.length > 1 && h('button', { type: 'button', class: 'row-action', onClick: () => sendFromChat([c]) }, 'Just this one'), Boolean(c.problem))),
   });
+}
+
+/**
+ * Once Hedera confirms a send: a clear tick, each transaction on HashScan and the record
+ * where Sharkly wrote it down.
+ */
+function sentProof(sent) {
+  const txs = [...new Set(sent.map((c) => c.tx).filter(Boolean))];
+  const scheduled = sent.every((c) => c.how === 'scheduled');
+  const topic = state.me?.topicId && state.me.topicId !== 'dry-run' ? state.me.topicId : null;
+  return h('div', { class: 'sent-ok' },
+    h('p', { class: 'sent-ok-title' }, icon('check', 16), scheduled ? 'Hedera confirmed the schedule' : 'Hedera confirmed the send'),
+    h('p', { class: 'sent-ok-links small' },
+      txs.map((tx, i) => link(explorer('transaction', tx), txs.length > 1 ? `Transaction ${i + 1} on HashScan` : 'See it on HashScan')),
+      topic && link(explorer('topic', topic), 'See it in your record')));
 }
 
 // Collections without a cover show each NFT's own picture, fetched once.

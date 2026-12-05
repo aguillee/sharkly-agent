@@ -991,3 +991,8 @@ blockquote { font-size: 15px; line-height: 23px; }
 .row-action { height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--soft); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s; }
 .row-action:hover { background: var(--page); color: var(--text); }
 .row-action:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+/* A send Hedera confirmed: the tick, then the proof */
+.sent-ok { display: grid; gap: 4px; margin-top: 4px; }
+.sent-ok-title { display: flex; align-items: center; gap: 6px; color: var(--good); font-weight: 500; }
+.sent-ok-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
