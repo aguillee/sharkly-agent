@@ -304,5 +304,5 @@ The specification was written before the code: [docs/SPEC.md](docs/SPEC.md).
 
 ## Author and license
 
-[Guillermo Cámara](https://x.com/aguille_), Hedera ambassador in Spain. [MIT](LICENSE).
+[Guillermo Cámara](https://x.com/aguille_). [MIT](LICENSE).
 Not affiliated with SentX or Hedera.
