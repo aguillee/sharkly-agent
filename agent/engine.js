@@ -247,7 +247,7 @@ export function createEngine({ db, market, analyst, purchases, audit, ledger, wa
         listing,
         onStep: ({ tool, why, input, result: found, error }) => {
           const saw = error ? [] : explainLookup(tool, found);
-          const step = { tool, why, ...(saw.length ? { saw } : {}), ...(Object.keys(input).length ? { input } : {}), ...(error ? { error } : {}) };
+          const step = { tool, why, at: now(), ...(saw.length ? { saw } : {}), ...(Object.keys(input).length ? { input } : {}), ...(error ? { error } : {}) };
           steps.push(step);
           db.run('UPDATE studies SET result_json = ? WHERE id = ?', JSON.stringify({ steps }), study.id);
           notify('study_step', step);
@@ -256,7 +256,7 @@ export function createEngine({ db, market, analyst, purchases, audit, ledger, wa
       const { usage, ...conclusion } = result;
       aiSpend.add(order.account_id, usage);
       const decision = decide({ study: result, spec, listing });
-      const record = { ...base, steps, ...conclusion, decision };
+      const record = { ...base, steps, ...conclusion, decision, finishedAt: now() };
       db.run(
         `UPDATE studies SET status = 'done', verdict = ?, result_json = ? WHERE id = ?`,
         decision.buy ? 'buy' : 'skip',
@@ -267,7 +267,7 @@ export function createEngine({ db, market, analyst, purchases, audit, ledger, wa
       return { ...study, decision };
     } catch (err) {
       console.error(`[engine] study ${study.id} failed: ${err.message}`);
-      db.run(`UPDATE studies SET status = 'failed', result_json = ? WHERE id = ?`, JSON.stringify({ steps, error: 'study_failed' }), study.id);
+      db.run(`UPDATE studies SET status = 'failed', result_json = ? WHERE id = ?`, JSON.stringify({ steps, error: 'study_failed', finishedAt: now() }), study.id);
       notify('study_failed', base);
       return null;
     }
