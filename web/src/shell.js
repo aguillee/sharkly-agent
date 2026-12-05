@@ -1,4 +1,4 @@
-import { deleteChat, deleteOrder, go, newChat, openChat, openOrder, pulse, renameChat, startAgain, stopEverything } from './actions.js';
+import { deleteChat, deleteOrder, go, newChat, openChat, openOrder, pulse, renameChat, signOut, startAgain } from './actions.js';
 import { balanceHbar, limitText } from './account.js';
 import { dayBars } from './live.js';
 import { statusOf } from './order.js';
@@ -110,8 +110,12 @@ function aiLine() {
       h('span', { style: `width:${Math.max(share, 1)}%` })));
 }
 
-const stopButton = () =>
-  state.me.stopped ? button('Start again', startAgain, { kind: 'primary', name: 'start', iconName: 'play' }) : button('Stop everything', stopEverything, { kind: 'stop', name: 'stop', iconName: 'stop' });
+/**
+ * At the foot of the sidebar: leave with the wallet. Stopping this account's orders lives on
+ * the Wallet page, and only "Start again" comes back here while they are stopped.
+ */
+const endButton = () =>
+  state.me.stopped ? button('Start again', startAgain, { kind: 'primary', name: 'start', iconName: 'play' }) : button('Disconnect wallet', signOut, { kind: 'quiet', name: 'disconnect', iconName: 'out' });
 
 export function sidebar() {
   const { view } = state;
@@ -129,11 +133,11 @@ export function sidebar() {
       aiLine(),
       h('button', { type: 'button', ...current(view === 'nfts'), onClick: () => go('nfts') }, icon('image'), h('span', { class: 'side-end-text' }, 'Your NFTs')),
       h('button', { type: 'button', ...current(view === 'account'), title: walletLine(), onClick: () => go('account') }, icon('wallet'), h('span', { class: 'side-end-text' }, 'Wallet'), h('span', { class: 'small side-end-meta' }, walletShort())),
-      stopButton()));
+      endButton()));
 }
 
 /** On a phone: a thin bar above and the sections below. */
-export const phoneTop = () => h('header', { class: 'phone-top' }, brand(), state.settings.dryRun && h('span', { class: 'small' }, 'Simulation'), stopButton());
+export const phoneTop = () => h('header', { class: 'phone-top' }, brand(), state.settings.dryRun && h('span', { class: 'small' }, 'Simulation'), endButton());
 
 export function phoneTabs() {
   const tab = (view, iconName, text, onClick = () => go(view)) => h('button', { type: 'button', ...current(state.view === view), onClick }, icon(iconName), text);
