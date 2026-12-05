@@ -155,8 +155,9 @@ short, the start button raises it in your wallet and starts the order in the sam
 
 ### Running costs and real counts
 
-Each new chat pays the agent 1 HBAR through the allowance, written to the user's HCS topic like everything else,
-only to cover the AI and the Hedera fees. The cover and every new chat show what Sharkly has done for everyone,
+Each new chat pays the agent 1 HBAR as a plain transfer the user signs in their wallet, never from the spending
+limit. Sharkly checks it on the mirror node before reading the first message and writes it to the user's HCS topic
+like everything else. It only covers the AI and the Hedera fees. The cover and every new chat show what Sharkly has done for everyone,
 counted from its own database: people, chats opened, actions done, NFTs bought, listed and sent. The sidebar always
 shows the agent's own HBAR, linked to HashScan.
 
@@ -258,7 +259,7 @@ Text inside pictures is treated as data, and the order still has to pass the che
 
 - **It is a beta.** The HBAR and the NFT go through the agent account for a few seconds during a purchase.
 - **Limits:** the allowance you sign is the limit. A server can add its own per purchase or per day (`MAX_HBAR_PER_PURCHASE`, `MAX_HBAR_PER_USER_DAY`).
-- **One fee, for running costs only.** Each new chat takes 1 HBAR from your allowance, paid to the agent to cover what it spends running it: the AI and the Hedera fees. A chat closes once an order, sale or send in it goes through, so the next thing starts a new chat. Purchases carry no commission (`CHAT_FEE_HBAR`, 0 turns it off).
+- **One fee, for running costs only.** Each new chat costs 1 HBAR, a plain transfer you sign in your wallet, paid to the agent to cover what it spends running it: the AI and the Hedera fees. It never touches your spending limit. A chat closes once an order, sale or send in it goes through, so the next thing starts a new chat. Purchases carry no commission (`CHAT_FEE_HBAR`, 0 turns it off).
 - **Privacy:** the history is encrypted on Hedera, but the server keeps the keys, so whoever runs it could
   read it. Purchases and transfers are public, like any other on Hedera.
 - The AI can be wrong about a price. This is not financial advice.
