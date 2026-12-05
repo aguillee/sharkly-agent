@@ -151,10 +151,18 @@ prices: when you confirm, it takes the cheapest one that fits now, adds 25%, and
 hundred times the floor is never bought by surprise. If nothing that fits is for sale, Sharkly asks for a maximum. When the allowance is
 short, the start button raises it in your wallet and starts the order in the same press.
 
+### Working in the open
+
+While Sharkly works, the chat shows a thinking card with each lookup as it finishes and how long it took, and
+the reply keeps them folded as "Thought for 14s · 4 lookups". When it needs one answer, it offers the likely
+ones as a card to tap (A, B, C or Enter work too), the one it thinks is right first, with a line for anything
+else.
+
 ### Sending NFTs
 
 "Send these 10 to 0.0.X", "airdrop my dragon 1079 to 0.0.X" or "send it to 0.0.X on the 20th at noon" become cards
-in the chat ([`agent/sends.js`](agent/sends.js)). Sharkly checks that each NFT is in your wallet, that the receiver
+in the chat ([`agent/sends.js`](agent/sends.js)). Any NFT in the wallet can be sent, also from collections that do
+not trade on SentX. Sharkly checks that each NFT is in your wallet, that the receiver
 exists and whether it can hold the collection, and picks the way that will work:
 
 - **Transfer** when the receiver is associated or has a free slot. It arrives at once.
