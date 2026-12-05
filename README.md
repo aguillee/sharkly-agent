@@ -68,8 +68,9 @@ The v1 chat still runs with `npm run v1` and has [its own README](docs/V1.md).
 | --- | --- | --- |
 | **HBAR allowance** (`AccountAllowanceApproveTransaction`) | The spending limit. One signature, revocable at any time | No |
 | **Approved transfer** | Taking the exact price of one NFT, only when it is going to be bought | No |
-| **Token Service airdrop** (`TokenAirdropTransaction`) | Delivering the NFT, even if the wallet has not associated the collection | No |
-| **Scheduled transaction** (`ScheduleCreateTransaction`, wait for expiry) | The limit ends by itself after 30 days: the wallet signs it once and Hedera runs it on that date, even if Sharkly is down | No |
+| **Token Service airdrop** (`TokenAirdropTransaction`) | Delivering the NFT, even if the wallet has not associated the collection, and sending NFTs from the chat to a wallet that cannot hold them yet | No |
+| **NFT transfer** (`TransferTransaction`) | Sending NFTs from the chat to another account, up to 10 per signature | No |
+| **Scheduled transaction** (`ScheduleCreateTransaction`, wait for expiry) | The limit ends by itself after 30 days, and NFTs sent on a date you choose: the wallet signs once and Hedera runs it on that date, even if Sharkly is down | No |
 | **NFT allowance** (`AccountAllowanceApproveTransaction` for one serial) | Selling from your own wallet: SentX may move only that NFT, at the price you chose. Sharkly checks the transaction before your wallet signs it | No |
 | **NFT allowance for a whole collection** (`approveTokenNftAllowanceAllSerials`) | Selling many NFTs of one collection with one signature, as SentX asks on its own website. When it already exists, listing needs no signature and no fee | No |
 | **Token association** (`TokenAssociateTransaction`) | Before an order starts, the wallet associates the collection so the NFT arrives straight away; the agent associates its own account when the order is confirmed | No |
@@ -146,10 +147,28 @@ your wallet is the limit, and Hedera enforces it. If you say the price does not 
 price and the panel tells you, calmly, what the cheapest one costs now so you can make sure. When the allowance is
 short, the start button raises it in your wallet and starts the order in the same press.
 
+### Sending NFTs
+
+"Send these 10 to 0.0.X", "airdrop my dragon 1079 to 0.0.X" or "send it to 0.0.X on the 20th at noon" become cards
+in the chat ([`agent/sends.js`](agent/sends.js)). Sharkly checks that each NFT is in your wallet, that the receiver
+exists and whether it can hold the collection, and picks the way that will work:
+
+- **Transfer** when the receiver is associated or has a free slot. It arrives at once.
+- **Airdrop** when it cannot, or when you ask for one. It waits until the receiver accepts it in their wallet.
+  Collections with a fallback royalty always go this way, because only an airdrop lets the sender pay it.
+- **On a date**, up to 61 days ahead: a transfer inside a Hedera scheduled transaction that runs by itself that
+  day. Only transfers can be scheduled on Hedera, so Sharkly refuses a date when the receiver is not associated
+  and offers the airdrop now instead.
+
+The NFTs that go the same way on the same date travel together, ten per signature, and each send is written to
+your history once the mirror node shows it went through.
+
 ### Changing an order
 
 "Change" goes back to the chat where the order was agreed, with the order as it stands in the side panel. Switch how
-it buys or write what to change, and saving it ends the old order. Chats can be renamed with a double click.
+it buys or write what to change, and saving it ends the old order. If something in it needs judging, choosing
+"Buy as soon as one fits" asks Sharkly to rewrite it without that part. Each chat shows its orders right under it
+in the side, and chats can be renamed with a double click.
 
 ### Orders that start later
 
@@ -195,8 +214,8 @@ To put it on a server, follow [docs/DEPLOY.md](docs/DEPLOY.md).
 npm test
 ```
 
-The 118 tests cover the purchase states and crashes, sale inspection, listing with and without a new signature, the
-seller condition, changing an order, limits and their end date, login, encryption,
+The 125 tests cover the purchase states and crashes, sale inspection, listing with and without a new signature, the
+seller condition, changing an order, sending NFTs, limits and their end date, login, encryption,
 the public record, the watcher, the shape of the traits and the API. They need no keys and no network.
 
 ## How it understands you

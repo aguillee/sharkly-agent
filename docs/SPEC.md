@@ -76,6 +76,15 @@ fees, KYC or frozen by default, paused or deleted tokens, and ERC-721 collection
 4. "Sell all" with several NFTs of one collection asks the wallet for one collection-wide
    approval (`approveTokenNftAllowanceAllSerials`) instead of one signature per NFT.
 
+## Sending
+
+1. The person names NFTs and a receiver account, and optionally a date. Only NFTs in their
+   wallet go into cards, each with its token id.
+2. The server checks the receiver exists and whether it can hold the collection now, and
+   picks a transfer, an airdrop (receiver accepts it) or a scheduled transfer (up to 61 days).
+3. The browser builds the transaction, ten NFTs at most, and the wallet signs it. Sharkly
+   never holds the NFTs. Each send is recorded once the mirror node shows SUCCESS.
+
 ## Limits enforced by code
 
 - The allowance is the main limit. A server may also set a maximum per purchase and per user
@@ -106,5 +115,5 @@ states this before the allowance is signed. Sharkly charges no fee.
 
 ## Out of scope for this event
 
-Automatic sales, trading strategies, notifications, agent fees and treasury management. Sending NFTs
-to other wallets and scheduled sends are being considered next.
+Automatic sales, trading strategies, notifications, agent fees and treasury management. Sending to EVM
+addresses or account aliases.
