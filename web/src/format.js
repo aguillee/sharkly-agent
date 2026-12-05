@@ -109,7 +109,8 @@ export function readingText({ tool, input = {} }) {
     case 'get_top_collections': return 'Looking at the most traded collections';
     case 'my_activity': return 'Looking at your orders';
     case 'get_hbar_price': return 'Checking the price of HBAR';
-    case 'my_nfts': return 'Looking at the NFTs in your wallet';
+    case 'check_receiver': return `Checking that ${input.account} can receive it`;
+    case 'my_nfts': return input.collection ? `Looking for “${input.collection}” in your wallet` : 'Reading your wallet';
     case 'offers_for_my_nft': return `Looking at the offers for your #${input.serial}`;
     default: return 'Looking it up';
   }

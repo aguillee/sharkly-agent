@@ -4,7 +4,19 @@
 const has = (v) => v !== null && v !== undefined;
 const hbar = (n) => (has(n) ? `${Math.round(n * 100) / 100} HBAR` : null);
 
+const yesNo = (v) => (v === undefined ? undefined : v ? 'Yes' : 'No');
+
 const READERS = {
+  check_receiver: (r) => [
+    ['Account exists', r.valid === false ? 'No, not an account id' : yesNo(r.exists !== false)],
+    ['Can take it now', yesNo(r.canTakeItNow)],
+    ['On a date', r.works && yesNo(r.works.onADate)],
+  ],
+  my_nfts: (r) => [
+    ['NFTs in the wallet', r.total],
+    ['Collections', r.collections?.length],
+    ['Found', r.collections?.length === 1 ? `${r.collections[0].collection}: ${r.collections[0].count}` : undefined],
+  ],
   get_nft: (r) => [
     ['Rarity rank', r.rarityRank],
     ['Its last sale', r.ownSales?.[0] && `${hbar(r.ownSales[0].hbar)} on ${r.ownSales[0].at.slice(0, 10)}`],
