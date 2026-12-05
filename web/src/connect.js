@@ -14,7 +14,7 @@ const GET_WALLET = 'https://www.hashpack.app/download';
 export function chooseWallet(dapp, network) {
   return new Promise((resolve, reject) => {
     let uri = null;
-    let showCode = false;
+    let showCode = true;
     let waitingFor = null; // the name of the wallet asked to approve
     let failed = null;
     let copied = false;
@@ -117,7 +117,7 @@ export function chooseWallet(dapp, network) {
           'Sharkly is in beta, so use a secondary wallet with a small amount of HBAR. If anything goes wrong, write to ',
           h('a', { href: 'https://x.com/aguille_', target: '_blank', rel: 'noopener' }, '@aguille_'), ' on X.'),
         h('footer', { class: 'connect-foot' },
-          h('a', { href: GET_WALLET, target: '_blank', rel: 'noopener' }, 'No wallet yet? Get HashPack', icon('arrow', 14)),
+          installed.length ? h('a', { href: GET_WALLET, target: '_blank', rel: 'noopener' }, 'No wallet yet? Get HashPack', icon('arrow', 14)) : h('span'),
           h('span', { class: 'connect-network' }, icon('shield', 14), `Hedera ${network === 'mainnet' ? 'Mainnet' : 'Testnet'}`)));
     }
 
