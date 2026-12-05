@@ -961,3 +961,28 @@ blockquote { font-size: 15px; line-height: 23px; }
 .choice-go { background: var(--text); color: #fff; }
 .choice-go kbd { background: rgb(255 255 255 / 18%); color: #fff; }
 .choice-go:disabled { opacity: .4; cursor: default; }
+
+/* Order page: one slot per NFT asked for, the figures, and the studies as agents. */
+.order-main > section.progress { display: grid; gap: 16px; }
+.slots { display: flex; flex-wrap: wrap; gap: 8px; }
+.slot { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 12px; border: 1.5px dashed rgb(16 52 80 / 18%); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; overflow: hidden; }
+.slot.got { border: 0; background: var(--raised); color: var(--good); box-shadow: 0 0 0 1px var(--line); }
+.slot.got button { display: block; width: 100%; height: 100%; padding: 0; border: 0; cursor: pointer; }
+.slot .picture { width: 100%; height: 100%; border-radius: 0; }
+.slot.buying { border: 0; box-shadow: 0 0 0 2px var(--link); animation: slotBuy 1.4s ease-in-out infinite; }
+.slot.buying .picture { opacity: .55; }
+@keyframes slotBuy { 50% { box-shadow: 0 0 0 4px rgb(10 104 208 / 25%); } }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.tile { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--page); }
+.tile-figure { font-size: 20px; font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+
+.order-main > section.agents { display: grid; gap: 4px; padding-top: 12px; padding-bottom: 12px; }
+.agents ul { display: grid; gap: 0; }
+.agent-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 4px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; }
+.agent-row:hover { background: var(--page); }
+.agent-row .picture { flex: none; width: 28px; height: 28px; border-radius: 7px; }
+.agent-text { display: grid; flex: 1; min-width: 0; }
+.agent-text .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.agent-row .run-time { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.run-mark.done.good { border-color: var(--good); color: var(--good); }
+@media (prefers-reduced-motion: reduce) { .slot.buying { animation: none; } }

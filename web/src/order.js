@@ -2,7 +2,7 @@ import { changeOrder, deleteOrder, openDialog, orderAction } from './actions.js'
 import { ago, decisionChecks, decisionText, discardChecks, discardText, eventText, hbar, nftName, plain, PURCHASE, scanText, time, TOOLS, WAITING } from './format.js';
 import { marketNow } from './live.js';
 import { state } from './store.js';
-import { button, checkList, coverOf, explorer, facts, foldable, h, icon, link, notice, numbered, picture, pulseLine, spotlight, titleOf, understanding } from './ui.js';
+import { button, checkList, coverOf, explorer, facts, foldable, h, icon, link, notice, numbered, picture, pulseLine, spotlight, thinkingDots, titleOf, took, understanding } from './ui.js';
 
 const STATUS = { active: 'Hunting', paused: 'Paused', completed: 'Completed', expired: 'Ended', cancelled: 'Cancelled' };
 export function statusOf(order) {
@@ -110,9 +110,66 @@ function sheet(order) {
     spec.understanding && foldable(`u${order.id}`, 'How it understood you', [h('p', {}, spec.understanding.message), understanding(spec.understanding)]));
 }
 
-function sentence(order) {
-  const read = `${plain(order.movements)} ${order.movements === 1 ? 'movement' : 'movements'} of this collection read`;
-  return [`${order.bought} of ${order.spec.quantity} bought`, order.spec.mode !== 'direct' && `${order.studied} studied`, read].filter(Boolean).join(', ');
+/**
+ * The NFTs the order asked for, one slot each: filled with the picture of what it bought,
+ * pulsing while one is being bought, and empty until then.
+ */
+function slots(order, studies) {
+  const bought = studies.filter((s) => s.purchase?.state === 'delivered');
+  const buying = studies.filter((s) => s.purchase && !['delivered', 'failed', 'refunded'].includes(s.purchase.state));
+  const before = order.spec.alreadyBought ?? 0;
+  const n = Math.max(order.spec.quantity, before + bought.length);
+  return h('ol', { class: 'slots', 'aria-label': `${before + bought.length} of ${order.spec.quantity} bought` },
+    Array.from({ length: n }, (_, i) => {
+      if (i < before) return h('li', { class: 'slot got', title: 'Bought by the order this one replaced' }, icon('check', 16));
+      const got = bought[i - before];
+      if (got) return h('li', { class: 'slot got' }, h('button', { type: 'button', title: nftName(got), onClick: () => openDialog(got.id) }, picture(got.image, '', 160)));
+      const now = buying[i - before - bought.length];
+      if (now) return h('li', { class: 'slot buying', title: `Buying ${nftName(now)}` }, picture(now.image, '', 160));
+      return h('li', { class: 'slot' }, h('span', {}, String(i + 1)));
+    }));
+}
+
+/** The figures of the order as small tiles: a label and a number each. */
+function tiles(order) {
+  const tile = (label, value) => h('div', { class: 'tile' }, h('span', { class: 'small' }, label), h('span', { class: 'tile-figure' }, value));
+  const got = order.bought + (order.spec.alreadyBought ?? 0);
+  return h('div', { class: 'tiles' },
+    tile('Bought', `${got} of ${order.spec.quantity}`),
+    tile('Spent', order.spentHbar ? hbar(order.spentHbar) : '0 HBAR'),
+    order.spec.mode !== 'direct' && tile('Studied', plain(order.studied)),
+    tile('Market read', `${plain(order.movements)} ${order.movements === 1 ? 'move' : 'moves'}`));
+}
+
+/**
+ * Each NFT being studied is an agent of its own, so several run at once. They show as a
+ * run list: the ones still going with what they are looking at and a live clock, and the
+ * ones that just finished with what they decided and how long it took.
+ */
+function agents(studies) {
+  const recent = Date.now() - 15 * 60_000;
+  const list = studies.filter((s) => s.status === 'running' || (s.result?.finishedAt ?? s.createdAt) > recent).slice(0, 6);
+  if (!list.length) return null;
+  const running = list.filter((s) => s.status === 'running').length;
+  const rowOf = (s) => {
+    const r = s.result ?? {};
+    const live = s.status === 'running';
+    const step = r.steps?.at(-1);
+    const [kind, , said] = outcome(s);
+    return h('li', {}, h('button', { type: 'button', class: 'agent-row', onClick: () => openDialog(s.id) },
+      live ? h('span', { class: 'run-mark live' }) : h('span', { class: `run-mark done ${kind}` }, icon(kind === 'good' ? 'check' : 'x', 12)),
+      picture(s.image, '', 80),
+      h('span', { class: 'agent-text' }, h('span', { class: 'run-name' }, nftName(s)),
+        h('span', { class: 'small' }, live ? step?.why || (step ? TOOLS[step.tool] : 'Starting') : r.headline ?? said)),
+      live
+        ? h('span', { class: 'run-time', 'data-since': s.createdAt }, took(Date.now() - s.createdAt))
+        : h('span', { class: 'run-time' }, r.finishedAt ? took(r.finishedAt - s.createdAt) : '')));
+  };
+  return h('section', { class: 'agents' },
+    h('div', { class: 'run-head' },
+      running ? thinkingDots() : icon('check', 14),
+      h('span', { class: running ? 'shimmer' : '' }, running ? `${running} ${running === 1 ? 'agent' : 'agents'} studying` : 'Studied in the last minutes')),
+    h('ul', {}, list.map(rowOf)));
 }
 
 export function orderView() {
@@ -132,8 +189,9 @@ export function orderView() {
         h('h1', {}, titleOf(spec)),
         h('blockquote', {}, order.rule),
         hunting && pulseLine(),
-        h('p', { class: 'small' }, sentence(order)),
         hunting && h('p', { class: 'small' }, marketNow(order))),
+      h('section', { class: 'progress' }, slots(order, studies), tiles(order)),
+      agents(studies),
       order.waitingFor && h('p', { class: 'notice warn' }, WAITING[order.waitingFor] ?? order.waitingFor),
       notice(),
       h('section', {},
