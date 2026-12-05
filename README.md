@@ -106,6 +106,9 @@ flowchart TD
   It says why it consults each source and returns a value range and a confidence.
 - Claude never holds a key, builds a transaction or picks an amount. Code applies the order, the limits of the
   server and the minimum confidence. If the model declines or fails, nothing is bought.
+- A seller can write anything in an NFT's name or description, so code also checks the price against what it reads
+  itself: never above the collection's highest real sale of the last 30 days or, with no sales, above the cheapest listing.
+- Each account has a daily share of the model, and the server a daily total, so a few accounts cannot use up the budget.
 
 ### Purchases that survive a crash
 
