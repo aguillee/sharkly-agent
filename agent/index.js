@@ -66,8 +66,10 @@ const traitShapes = createTraitShapes({ db, market, fetchPicture: pictures });
 const rules = createRules({ llm, market, mirror, config, fetchImage: (image) => loadImage(image, { get: pictures }) });
 const showcase = createShowcase({ market, mirror });
 const listings = createListings({ db, sentx, mirror, market, audit, config });
+const sends = createSends({ mirror, audit });
 const chats = createChats({ db });
-const app = createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, chats, market, mirror, chain, config, bus, pictures, traitShapes });
+chats.linkOrders();
+const app = createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, sends, chats, market, mirror, chain, config, bus, pictures, traitShapes });
 
 const server = app.listen(config.port, config.host, () => {
   const mode = config.dryRun ? 'DRY RUN, no transaction is sent' : `LIVE on ${config.network}`;

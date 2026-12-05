@@ -47,3 +47,19 @@ test('a chat keeps the name the person gave it, and an empty name goes back to t
   assert.throws(() => chats.rename('0.0.2', id, 'x'), /not here/);
   assert.equal(chats.rename('0.0.1', id, '').title, 'floor of dragons');
 });
+
+test('orders from before chats were remembered join the chat where they were written', () => {
+  const db = openDb(':memory:');
+  const chats = createChats({ db });
+  const id = '11111111-2222-3333-4444-555555555555';
+  chats.save('0.0.1', id, { conversation: [{ role: 'user', text: 'dentro de 1 hora  quiero el dragón más barato' }, { role: 'assistant', text: 'ok' }] });
+  for (const account of ['0.0.1', '0.0.2']) db.insert('users', { account_id: account, key_wrapped: 'x', created_at: 0, last_seen_at: 0, prev_seen_at: 0 });
+  const order = (oid, account, rule, status = 'active') =>
+    db.insert('orders', { id: oid, account_id: account, status, rule_text: rule, spec_json: '{}', token: '0.0.5', created_at: 0, expires_at: 1 });
+  order('a', '0.0.1', 'dentro de 1 hora quiero el dragón más barato');
+  order('b', '0.0.2', 'dentro de 1 hora quiero el dragón más barato');
+  order('c', '0.0.1', 'otra cosa');
+  order('d', '0.0.1', 'dentro de 1 hora quiero el dragón más barato', 'draft');
+  assert.equal(chats.linkOrders(), 1);
+  assert.deepEqual(db.all('SELECT id, chat_id FROM orders ORDER BY id').map((o) => [o.id, o.chat_id]), [['a', id], ['b', null], ['c', null], ['d', null]]);
+});

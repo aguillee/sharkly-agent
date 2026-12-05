@@ -65,5 +65,27 @@ export function createChats({ db, now = Date.now }) {
 
   const remove = (accountId, id) => db.run('DELETE FROM chats WHERE id = ? AND account_id = ?', id, accountId).changes > 0;
 
-  return { list, get, save, rename, remove };
+  /**
+   * Orders confirmed before they remembered their chat: joined to the chat where the person
+   * wrote that same order, when there is one.
+   */
+  function linkOrders() {
+    const loose = db.all(`SELECT id, account_id, rule_text FROM orders WHERE chat_id IS NULL AND status != 'draft'`);
+    const said = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+    let linked = 0;
+    for (const o of loose) {
+      const rule = said(o.rule_text);
+      if (!rule) continue;
+      const rows = db.all('SELECT id, body FROM chats WHERE account_id = ? ORDER BY updated_at DESC', o.account_id);
+      const match = rows.find((c) => {
+        const { conversation = [] } = JSON.parse(c.body);
+        const asked = conversation.filter((m) => m.role === 'user').map((m) => said(m.text));
+        return asked.includes(rule) || said(asked.join(' ')) === rule || (asked[0] && rule.startsWith(asked[0]));
+      });
+      if (match) { db.run('UPDATE orders SET chat_id = ? WHERE id = ?', match.id, o.id); linked++; }
+    }
+    return linked;
+  }
+
+  return { list, get, save, rename, remove, linkOrders };
 }
