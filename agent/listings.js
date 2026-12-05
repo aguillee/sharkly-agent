@@ -98,14 +98,18 @@ export function createListings({ db, sentx, mirror, market, audit, config, now =
       db.all(`SELECT token, serial, price_tb FROM listings WHERE account_id = ? AND state = 'done' ORDER BY updated_at`, accountId)
         .map((l) => [`${l.token}/${l.serial}`, l.price_tb]),
     );
+    // SentX says what is for sale. A permission over one NFT is not enough to tell: with a
+    // permission over the whole collection, every listed NFT has none of its own.
+    const onSale = new Map((await market.getListingsBy(accountId).catch(() => [])).map((l) => [`${l.token}/${l.serial}`, l.priceTinybar]));
     // The collections with a floor first, the most valuable on top.
     return nfts
       .filter((n) => known.has(n.token))
       .sort((a, b) => (known.get(b.token).floor ?? -1) - (known.get(a.token).floor ?? -1))
       .map((n) => {
         const c = known.get(n.token);
-        const listed = n.spender === config.sentxMarketAccount;
-        const price = listed ? prices.get(`${n.token}/${n.serial}`) : null;
+        const key = `${n.token}/${n.serial}`;
+        const listed = onSale.has(key) || n.spender === config.sentxMarketAccount;
+        const price = listed ? onSale.get(key) ?? prices.get(key) : null;
         return {
           token: n.token, serial: n.serial,
           collection: c?.name ?? n.token, slug: c?.slug ?? null, cover: c?.image ?? null, floor: c?.floor ?? null,

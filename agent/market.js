@@ -156,6 +156,18 @@ export function createMarket({ sentx, mirror, now = Date.now }) {
       return (res.marketListings ?? []).filter((l) => isHbar(l) && l.isAvailableForPurchase !== 0).map(normalizeListing);
     },
 
+    /** Everything one account has for sale on SentX, in HBAR, from every collection. */
+    async getListingsBy(account) {
+      const all = [];
+      for (let offset = 0; offset < 2000; offset += PAGE) {
+        const res = await sentx.getListings({ filterUserAccount: account, sortBy: 'listingDate', sortDirection: 'DESC', limit: PAGE, offset });
+        const page = res.marketListings ?? [];
+        all.push(...page.filter((l) => isHbar(l) && l.isAvailableForPurchase !== 0).map(normalizeListing));
+        if (page.length < PAGE) break;
+      }
+      return all.filter((l) => !l.seller || l.seller === account);
+    },
+
     /** The current listing of one NFT, or null when it is no longer for sale. */
     async getListingOf(token, serial) {
       for (let offset = 0; offset < 2000; offset += PAGE) {

@@ -56,6 +56,8 @@ function setup({ dryRun = false, owner = OWNER, result = 'SUCCESS', bytes = appr
   const market = {
     getCollection: async (token) => (token === TOKEN ? { name: 'Hashly Dragons', image: 'cover.png', floor: 149 } : null),
     isSupported: async () => false,
+    // Listed on SentX with a permission over the whole collection, so it has no spender of its own.
+    getListingsBy: async () => [{ token: TOKEN, serial: 12, priceTinybar: 9_000_000_000, seller: OWNER }],
   };
   const audit = { record: (e) => events.push(e) };
   const listings = createListings({ db, sentx, mirror, market, audit, config: { dryRun, sentxMarketAccount: MARKET }, wait: async () => {} });
@@ -76,7 +78,7 @@ test('a listing is prepared, signed by the wallet and only then confirmed with S
   assert.equal(events[0].data.priceHbar, 120);
   await assert.rejects(listings.confirm(OWNER, id, `${OWNER}@1.2`), /not waiting/);
   const mine = await listings.mine(OWNER);
-  assert.deepEqual(mine.map((n) => [n.serial, n.listed, n.priceHbar]), [[1079, true, 120], [12, false, null]]);
+  assert.deepEqual(mine.map((n) => [n.serial, n.listed, n.priceHbar]), [[1079, true, 120], [12, true, 90]]);
 });
 
 test('nothing is asked from SentX for an NFT that is not yours, in a simulation or for a bad transaction', async () => {
