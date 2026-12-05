@@ -184,3 +184,12 @@ export function eventText({ type, data }) {
     default: return [type, null];
   }
 }
+
+/** Seconds for a step, short: "0.8s", "12s", "1m 04s". */
+export const took = (ms) => {
+  if (!Number.isFinite(ms)) return '';
+  const s = ms / 1000;
+  if (s < 10) return `${s.toFixed(1)}s`;
+  if (s < 60) return `${Math.round(s)}s`;
+  return `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s`;
+};

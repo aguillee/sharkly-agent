@@ -1,5 +1,5 @@
 import { del, get, patch, post, put } from './api.js';
-import { hbar, nftName } from './format.js';
+import { hbar, nftName, took } from './format.js';
 import { readPhoto } from './photos.js';
 import { emptyComposer, render, state } from './store.js';
 
@@ -424,7 +424,9 @@ export async function send(text) {
     const sent = c.conversation.map(({ role, text: words, images: pictures }) => ({ role, text: words, ...(pictures ? { images: pictures } : {}) }));
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const result = await post('/orders/interpret', { conversation: sent, timeZone });
-    c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [], steps: result.steps ?? [], reasoning: result.reasoning ?? [], sales: result.status === 'sell' ? result.sales ?? [] : null, sends: result.status === 'send' ? result.sends ?? [] : null });
+    // The server sends the lookups without times; the ones seen live carry them.
+    const steps = (result.steps ?? []).map((x, i) => ({ ...x, ms: c.steps[i]?.ms }));
+    c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [], steps, thoughtMs: Date.now() - c.since, choices: result.choices, suggested: result.suggested, reasoning: result.reasoning ?? [], sales: result.status === 'sell' ? result.sales ?? [] : null, sends: result.status === 'send' ? result.sends ?? [] : null });
     if (Number.isFinite(result.aiShare)) state.me.aiShare = result.aiShare;
     c.draft = result.status === 'ready' ? result.order : null;
     c.mode = c.draft?.spec.mode ?? null;
@@ -437,6 +439,12 @@ export async function send(text) {
     render();
     focusField();
   }
+}
+
+/** A tap on one of Sharkly's answers sends it as the person's reply. */
+export function answerChoice(m, text) {
+  m.answered = true;
+  return send(text);
 }
 
 export function suggest(text) {
@@ -583,7 +591,7 @@ function openLive() {
   on('reading', (step) => {
     const c = state.composer;
     if (!c?.busy) return;
-    c.steps.push(step);
+    c.steps.push({ ...step, at: Date.now(), ms: Date.now() - (c.steps.at(-1)?.at ?? c.since) });
     render();
   });
 }
@@ -616,7 +624,8 @@ export function showPulse() {
   }
   const c = state.composer;
   const timer = document.getElementById('thinking-time');
-  if (timer && c?.busy) timer.textContent = `${Math.round((Date.now() - c.since) / 1000)} s`;
+  if (timer && c?.busy) timer.textContent = took(Date.now() - c.since);
+  for (const el of document.querySelectorAll('[data-since]')) el.textContent = took(Date.now() - Number(el.dataset.since));
 }
 /** An hour without a pause fills the bar. */
 export const barHeight = (checks) => (checks ? Math.max(6, Math.min(100, (100 * checks) / (3_600_000 / state.watch.everyMs))) : 0);

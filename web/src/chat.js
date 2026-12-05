@@ -1,9 +1,9 @@
-import { approveAndConfirm, attach, confirmDraft, newChat, nftKey, sellAllFromChat, sellFromChat, send, sendFromChat, suggest } from './actions.js';
+import { answerChoice, approveAndConfirm, attach, confirmDraft, newChat, nftKey, sellAllFromChat, sellFromChat, send, sendFromChat, suggest } from './actions.js';
 import { get } from './api.js';
 import { date, readable, time } from './format.js';
 import { photoSrc, pictureFiles } from './photos.js';
 import { render, state } from './store.js';
-import { button, coverOf, explorer, facts, foldable, h, hbar, icon, iconButton, link, lookups, picture, pulseLine, spotlight, titleOf, understanding } from './ui.js';
+import { button, coverOf, explorer, facts, foldable, h, hbar, icon, iconButton, link, lookups, picture, pulseLine, spotlight, thinkingDots, titleOf, took, understanding } from './ui.js';
 
 const EXAMPLES = [
   ['Buy it as soon as it fits', 'A Hashly Dragon with the santuario shirt, up to 70 HBAR'],
@@ -36,7 +36,8 @@ function message(m, last, index) {
       m.sale && saleBatch([m.sale], index),
       m.sales?.length > 0 && saleBatch(m.sales, index),
       m.sends?.length > 0 && sendBatch(m.sends, index),
-      (m.reasoning?.length > 0 || m.steps?.length > 0) && foldable(`turn-${index}`, 'How it worked this out', understanding(m)),
+      last && m.choices?.length > 1 && !state.composer.busy && !m.answered && questionCard(m),
+      (m.reasoning?.length > 0 || m.steps?.length > 0) && foldable(`turn-${index}`, thoughtTitle(m), understanding(m)),
     ));
 }
 
@@ -159,12 +160,61 @@ function pictureFor(n) {
     .catch(() => { state.nftInfo[key] = {}; });
 }
 
-const thinking = (c) =>
-  h('div', { class: 'turn assistant working', role: 'status' }, avatar(true),
+/** "Thought for 14s · 4 lookups", so the fold says what is inside before opening it. */
+function thoughtTitle(m) {
+  const parts = [m.thoughtMs ? `Thought for ${took(m.thoughtMs)}` : 'How it worked this out'];
+  if (m.steps?.length) parts.push(`${m.steps.length} lookup${m.steps.length === 1 ? '' : 's'}`);
+  return parts.join(' · ');
+}
+
+/**
+ * While Sharkly works: a thinking label and each lookup as it finishes, with its time, and
+ * the one still going at the end with a live clock.
+ */
+const thinking = (c) => {
+  const lastAt = c.steps.at(-1)?.at ?? c.since;
+  return h('div', { class: 'turn assistant working', role: 'status' }, avatar(true),
     h('div', { class: 'reply' },
-      h('p', { class: 'thinking-line' }, c.steps.length ? 'Looking into it' : 'Reading your message',
-        h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { class: 'small', id: 'thinking-time' })),
-      c.steps.length > 0 && lookups(c.steps)));
+      h('div', { class: 'run-card' },
+        h('div', { class: 'run-head' }, thinkingDots(), h('span', { class: 'shimmer' }, c.steps.length ? 'Looking into it' : 'Thinking'),
+          h('span', { class: 'run-time', id: 'thinking-time' }, took(Date.now() - c.since))),
+        c.steps.length > 0 && lookups(c.steps),
+        h('div', { class: 'run-live' }, h('span', { class: 'run-mark live' }), h('span', { class: 'run-name' }, c.steps.length ? 'Working it out' : 'Reading your message'),
+          h('span', { class: 'run-time', 'data-since': lastAt }, took(Date.now() - lastAt))))));
+};
+
+/**
+ * When Sharkly needs one answer: the likely answers as lettered rows, the one it thinks is
+ * right marked, a line for anything else, and Continue. A, B, C and Enter work too.
+ */
+function questionCard(m) {
+  const q = state.question ??= { pick: m.suggested ?? null, other: '' };
+  const letters = 'ABCD';
+  const sendIt = () => {
+    const text = q.other.trim() || (q.pick != null ? m.choices[q.pick] : '');
+    if (!text) return;
+    state.question = null;
+    answerChoice(m, text);
+  };
+  const other = h('input', { class: 'choice-other', placeholder: 'Something else…', value: q.other, 'aria-label': 'Something else',
+    onInput: (e) => { q.other = e.target.value; if (q.other) { q.pick = null; for (const r of document.querySelectorAll('.choice')) r.classList.remove('picked'); } },
+    onKeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); sendIt(); } } });
+  return h('div', { class: 'question-card', role: 'group', 'aria-label': 'Answer Sharkly', tabIndex: -1,
+    onKeydown: (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      const n = letters.indexOf(e.key.toUpperCase());
+      if (n >= 0 && n < m.choices.length) { q.pick = n; q.other = ''; render(); }
+      if (e.key === 'Enter') sendIt();
+    } },
+    h('div', { class: 'question-head' }, icon('chat', 15), 'Pick an answer'),
+    h('div', { class: 'choices' },
+      m.choices.map((text, i) => h('button', { type: 'button', class: `choice${q.pick === i ? ' picked' : ''}`, onClick: () => { q.pick = i; q.other = ''; render(); }, onDblclick: () => { q.pick = i; sendIt(); } },
+        h('kbd', {}, letters[i]), h('span', {}, text), m.suggested === i && h('span', { class: 'small choice-hint' }, 'Sharkly thinks this'))),
+      h('label', { class: 'choice other' }, h('kbd', {}, letters[m.choices.length]), other)),
+    h('div', { class: 'question-foot' },
+      h('button', { type: 'button', class: 'choice-skip', onClick: () => { m.answered = true; state.question = null; render(); } }, 'Skip'),
+      h('button', { type: 'button', class: 'choice-go', disabled: q.pick == null && !q.other.trim(), onClick: sendIt }, 'Continue', h('kbd', {}, '↵'))));
+}
 
 function modePicker(draft) {
   const c = state.composer;

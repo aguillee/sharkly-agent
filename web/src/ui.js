@@ -2,7 +2,7 @@
 
 import { act } from './actions.js';
 import { h, link } from './dom.js';
-import { date, hbar, nftName, plain, readable, readingText, time } from './format.js';
+import { date, hbar, nftName, plain, readable, readingText, time, took } from './format.js';
 import { icon } from './icons.js';
 import { picture } from './picture.js';
 import { state } from './store.js';
@@ -42,7 +42,16 @@ export const numbered = (items) => h('ol', { class: 'reasoning' }, items.map((x)
 export const checkList = (rows) => h('ul', { class: 'checks' }, rows.map(([ok, name, text]) =>
   h('li', { class: ok ? 'ok' : 'no' }, icon(ok ? 'check' : 'x', 16), h('div', {}, h('h4', {}, name), h('p', { class: 'small' }, text)))));
 
-export const lookups = (steps) => h('ul', { class: 'reading' }, steps.map((x) => h('li', {}, icon('check', 16), h('div', {}, readingText(x), sawLine(x.saw)))));
+export { took };
+
+/** Each lookup as a run: done, what it was, what it found, and how long it took. */
+export const lookups = (steps) => h('ul', { class: 'reading' }, steps.map((x) =>
+  h('li', {}, h('span', { class: 'run-mark done' }, icon('check', 12)),
+    h('div', {}, h('span', { class: 'run-name' }, readingText(x)), sawLine(x.saw)),
+    x.ms != null && h('span', { class: 'run-time' }, took(x.ms)))));
+
+/** A small grid of dots that breathes in a wave: the agent is thinking. */
+export const thinkingDots = () => h('span', { class: 'think-grid', 'aria-hidden': 'true' }, Array.from({ length: 9 }, (_, i) => h('i', { style: `--i:${i}` })));
 
 export const understanding = ({ reasoning = [], steps = [] }) => [
   reasoning.length > 0 && numbered(reasoning),

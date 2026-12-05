@@ -918,3 +918,46 @@ blockquote { font-size: 15px; line-height: 23px; }
 .side-wallet > button:first-child { flex: 1; min-width: 0; }
 .side .side-wallet > .icon-button { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border-radius: 8px; color: var(--bad); }
 .side .side-wallet > .icon-button:hover { color: var(--bad); background: rgb(185 47 47 / 10%); }
+
+/* Agent runs: the thinking card while Sharkly works, and each lookup with its time. */
+.run-card { display: grid; gap: 2px; max-width: 520px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: var(--lift); }
+.run-head { display: flex; align-items: center; gap: 10px; padding-bottom: 4px; font-size: 14px; color: var(--soft); }
+.run-head .run-time, .run-live .run-time, .reading .run-time { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.run-card .reading { gap: 2px; margin: 0; }
+.reading li { align-items: center; padding: 4px 0; }
+.reading li > div { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.reading li > div .small { margin: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.run-name { color: var(--text); font-size: 13.5px; }
+.run-mark { display: grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1.25px solid var(--muted); color: var(--muted); }
+.run-mark svg { margin: 0 !important; color: inherit !important; }
+.run-mark.live { border: 0; background: var(--link); box-shadow: 0 0 0 0 rgb(14 109 219 / 35%); animation: runPing 1.4s ease-out infinite; }
+.run-live { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.run-live .run-name { color: var(--soft); }
+@keyframes runPing { 0% { box-shadow: 0 0 0 0 rgb(14 109 219 / 35%); } 100% { box-shadow: 0 0 0 7px rgb(14 109 219 / 0%); } }
+
+.think-grid { display: inline-grid; grid-template-columns: repeat(3, 3px); gap: 2px; padding: 3px; border-radius: 50%; }
+.think-grid i { width: 3px; height: 3px; border-radius: 50%; background: var(--text); opacity: .15; animation: thinkWave 1.2s ease-in-out infinite; animation-delay: calc(var(--i) * 0.09s); }
+@keyframes thinkWave { 0%, 100% { opacity: .15; } 40% { opacity: .9; } }
+.shimmer { background: linear-gradient(90deg, var(--muted) 0%, var(--text) 50%, var(--muted) 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 1.8s linear infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .think-grid i, .shimmer, .run-mark.live { animation: none; } .shimmer { color: var(--soft); background: none; } }
+
+/* A question from Sharkly, answered with a tap. */
+.question-card { display: grid; gap: 8px; max-width: 460px; margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: var(--lift); outline: none; }
+.question-head { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
+.question-head svg { color: var(--link); }
+.choices { display: grid; gap: 6px; }
+.choice { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--text); font-size: 13.5px; text-align: left; cursor: pointer; }
+.choice:hover { border-color: rgb(10 37 48 / 24%); }
+.choice.picked { border-color: var(--link); background: rgb(14 109 219 / 6%); }
+.choice kbd, .choice-go kbd { display: grid; place-items: center; flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 5px; background: var(--line); color: var(--soft); font: 500 11px/1 var(--mono, ui-monospace, monospace); }
+.choice.picked kbd { background: var(--link); color: #fff; }
+.choice-hint { margin-left: auto; color: var(--muted); white-space: nowrap; }
+.choice.other { cursor: text; }
+.choice-other { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; color: var(--text); outline: none; }
+.question-foot { display: flex; justify-content: flex-end; gap: 6px; }
+.choice-skip, .choice-go { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 8px; border: 0; font-size: 12.5px; cursor: pointer; }
+.choice-skip { background: var(--line); color: var(--soft); }
+.choice-go { background: var(--text); color: #fff; }
+.choice-go kbd { background: rgb(255 255 255 / 18%); color: #fff; }
+.choice-go:disabled { opacity: .4; cursor: default; }
