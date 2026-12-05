@@ -6,8 +6,9 @@ import { AccountAllowanceApproveTransaction, AccountId, Hbar, ScheduleCreateTran
 /** Days until the limit ends by itself. Hedera keeps a scheduled transaction for 62 days at most. */
 export const END_DAYS = 30;
 
-// Council nodes 0.0.3 to 0.0.10 exist on mainnet. Testnet has 0.0.3 to 0.0.9.
-const anyNode = () => new AccountId(3 + Math.floor(Math.random() * 7));
+// Wallets keep their own list of nodes and refuse a transaction for one they do not
+// have (HashPack refused 0.0.6), so it goes to 0.0.3, the one every wallet and network has.
+const anyNode = () => new AccountId(3);
 
 /** Sets the allowance to exactly this amount, ready for the wallet to sign. */
 export function allowanceTransaction({ owner, spender, hbar }) {
