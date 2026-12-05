@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { choicesOf, createRules } from '../rules.js';
+import { choicesOf, createRules, walletGroups } from '../rules.js';
 import { quickReject, traitReject } from '../filter.js';
 import { findTraits, similarTraits } from '../traits.js';
 import { loadImage } from '../images.js';
@@ -250,4 +250,19 @@ test('the answers offered with a question come apart from it, the likely one fir
   // A list inside the question, or a single option, stays as text.
   assert.deepEqual(choicesOf('Which one?\n- only this'), {});
   assert.deepEqual(choicesOf('- a\n- b'), {});
+});
+
+test('the wallet goes to the model by collection, every serial, and one collection can be asked for', () => {
+  const owned = [
+    ...Array.from({ length: 400 }, (_, i) => ({ token: '0.0.1', serial: i + 1, collection: 'Grumpy Ducks', floor: 20, listed: i === 0, priceHbar: i === 0 ? 30 : null })),
+    ...Array.from({ length: 25 }, (_, i) => ({ token: '0.0.4838456', serial: i + 1, collection: 'Welcome to Kabila!', onSentx: false })),
+  ];
+  const all = walletGroups(owned);
+  assert.equal(all.total, 425);
+  assert.deepEqual(all.collections.map((g) => [g.collection, g.count, g.onSentx]), [['Grumpy Ducks', 400, true], ['Welcome to Kabila!', 25, false]]);
+  assert.deepEqual(all.collections[0].forSale, [{ serial: 1, priceHbar: 30 }]);
+  const kabila = walletGroups(owned, 'welcome to kábila');
+  assert.equal(kabila.collections.length, 1);
+  assert.equal(kabila.collections[0].serials.length, 25);
+  assert.match(walletGroups(owned, 'dragons').note, /No collection/);
 });

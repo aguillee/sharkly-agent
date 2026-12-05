@@ -165,6 +165,31 @@ export function choicesOf(message) {
   return { message: lines.join('\n').trimEnd(), choices, suggested: 0 };
 }
 
+const plainText = (text) => String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/**
+ * The wallet by collection, so a wallet with thousands of NFTs still fits: each collection
+ * once, with all its serials. With a collection asked for, only the ones that match it, or
+ * the names of all of them when none does.
+ */
+export function walletGroups(owned, collection) {
+  const groups = new Map();
+  for (const n of owned) {
+    const g = groups.get(n.token) ?? { collection: n.collection, token: n.token, onSentx: n.onSentx !== false, floorHbar: n.floor ?? null, count: 0, serials: [], forSale: [] };
+    g.count += 1;
+    g.serials.push(n.serial);
+    if (n.listed) g.forSale.push({ serial: n.serial, priceHbar: n.priceHbar });
+    groups.set(n.token, g);
+  }
+  const all = [...groups.values()].map((g) => ({ ...g, serials: g.serials.sort((a, b) => a - b) }));
+  const wanted = plainText(collection);
+  if (!wanted) return { total: owned.length, collections: all };
+  const found = all.filter((g) => g.token === wanted || plainText(g.collection).includes(wanted) || wanted.includes(plainText(g.collection)));
+  return found.length
+    ? { total: owned.length, collections: found }
+    : { total: owned.length, note: `No collection in the wallet matches "${collection}". These are the ones there are.`, collections: all.map(({ collection: name, token, count }) => ({ collection: name, token, count })) };
+}
+
 const nameOf = (name, serial) => (String(name ?? '').includes('#') ? name : `${name ?? ''} #${serial}`.trim());
 
 export function createRules({ llm, market, mirror, config, now = Date.now, fetchImage = loadImage }) {
@@ -407,11 +432,11 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
       let owned = null;
       const holdings = wallet && {
         my_nfts: {
-          description: 'Every NFT in the wallet of this person: collection, token, serial, the floor of the collection and whether it is already for sale. Those with onSentx false are in collections that do not trade on SentX: they can be sent to someone, but not sold here.',
-          input: z.object({}),
-          run: async () => {
+          description: 'Every NFT in the wallet of this person, read from the mirror node, grouped by collection: token, every serial, the floor, and the ones already for sale with their price. Give a collection (name or token id) to get only that one. Collections with onSentx false do not trade on SentX: their NFTs can be sent to someone, but not sold here.',
+          input: z.object({ collection: z.string().optional().describe('Name or token id of one collection. Leave it out for the whole wallet.') }),
+          run: async ({ collection } = {}) => {
             owned = await wallet();
-            return owned.slice(0, 150).map(({ cover, slug, ...n }) => n);
+            return walletGroups(owned, collection);
           },
         },
         offers_for_my_nft: {

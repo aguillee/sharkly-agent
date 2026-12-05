@@ -78,7 +78,7 @@ export function createMirror({ baseUrl, fetchImpl = fetch }) {
     },
 
     /** NFTs of an account, with the spender each serial is approved for. */
-    async getAccountNfts(accountId, { max = 300 } = {}) {
+    async getAccountNfts(accountId, { max = 5000 } = {}) {
       const nfts = [];
       let path = `accounts/${accountId}/nfts?limit=100&order=desc`;
       while (path && nfts.length < max) {
