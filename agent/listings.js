@@ -88,23 +88,27 @@ export function createListings({ db, sentx, mirror, market, audit, config, now =
     const nfts = await mirror.getAccountNfts(accountId);
     const tokens = [...new Set(nfts.map((n) => n.token))];
     const known = new Map();
+    // One after the other: the first fills the cache of collections, and SentX allows few requests a second.
     for (const token of tokens) {
-      const [collection, supported] = await Promise.all([market.getCollection(token), market.isSupported(token)]);
-      if (collection || supported) known.set(token, collection);
+      const collection = await market.getCollection(token);
+      if (collection) known.set(token, collection);
+      else if (await market.isSupported(token)) known.set(token, { name: (await mirror.getToken(token).catch(() => null))?.name?.trim() || token });
     }
     const prices = new Map(
       db.all(`SELECT token, serial, price_tb FROM listings WHERE account_id = ? AND state = 'done' ORDER BY updated_at`, accountId)
         .map((l) => [`${l.token}/${l.serial}`, l.price_tb]),
     );
+    // The collections with a floor first, the most valuable on top.
     return nfts
       .filter((n) => known.has(n.token))
+      .sort((a, b) => (known.get(b.token).floor ?? -1) - (known.get(a.token).floor ?? -1))
       .map((n) => {
         const c = known.get(n.token);
         const listed = n.spender === config.sentxMarketAccount;
         const price = listed ? prices.get(`${n.token}/${n.serial}`) : null;
         return {
           token: n.token, serial: n.serial,
-          collection: c?.name ?? n.token, cover: c?.image ?? null, floor: c?.floor ?? null,
+          collection: c?.name ?? n.token, slug: c?.slug ?? null, cover: c?.image ?? null, floor: c?.floor ?? null,
           listed, priceHbar: price ? tinybarToHbar(price) : null,
         };
       });

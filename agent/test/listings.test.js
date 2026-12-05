@@ -45,6 +45,7 @@ function setup({ dryRun = false, owner = OWNER, result = 'SUCCESS', bytes = appr
   };
   const mirror = {
     getNftOwner: async () => owner,
+    getToken: async () => ({ name: 'Other' }),
     getTransactionResult: async () => result,
     getAccountNfts: async () => [
       { token: TOKEN, serial: 1079, spender: MARKET },

@@ -50,7 +50,7 @@ function limiter(max, windowMs) {
   };
 }
 
-export function createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, mirror, config, bus, pictures, traitShapes, now = Date.now }) {
+export function createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, market, mirror, config, bus, pictures, traitShapes, now = Date.now }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
@@ -416,6 +416,15 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
   });
 
   // ── Selling from the wallet ────────────────────────────────────
+
+  /** Name, picture and rarity of one NFT, asked one at a time because SentX allows one request a second. */
+  api.get('/nft', async (req, res) => {
+    const token = String(req.query.token ?? '');
+    const serial = Number(req.query.serial);
+    if (!/^0\.0\.\d+$/.test(token) || !Number.isInteger(serial)) return res.status(400).json({ error: 'That NFT is not valid.' });
+    const nft = await market.getNft(token, serial).catch(() => null);
+    res.json({ name: nft?.name ?? null, image: nft?.image ?? null, rarityRank: nft?.rarityRank ?? null });
+  });
 
   api.get('/my-nfts', async (req, res) => {
     res.json({ nfts: await listings.mine(req.accountId) });
