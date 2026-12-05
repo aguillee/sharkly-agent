@@ -50,7 +50,8 @@ All the rest was built during this event, from 4 December 2026:
 | If something fails | Not handled | Saved steps, checks on the mirror node and automatic refund |
 | Asking | Exact names only | Words, typos or photos. It lights the exact shape of the trait it understood |
 | Seeing it work | Nothing happens without you | A live panel with every look at the market, hour by hour, also while you were away |
-| Tests | None | 99 |
+| Selling | Not possible | Ask in the chat to sell an NFT of yours, change its price or take it off sale. Your wallet signs and the NFT stays with you until someone buys it |
+| Tests | None | 106 |
 
 **Reused from v1:** the SentX client inside [`plugin/`](plugin), the 22-tool Hedera Agent Kit plugin
 and the logo. During the event the plugin only got a build fix and two corrected SentX parameters.
@@ -67,6 +68,7 @@ The v1 chat still runs with `npm run v1` and has [its own README](docs/V1.md).
 | **Approved transfer** | Taking the exact price of one NFT, only when it is going to be bought | No |
 | **Token Service airdrop** (`TokenAirdropTransaction`) | Delivering the NFT, even if the wallet has not associated the collection | No |
 | **Scheduled transaction** (`ScheduleCreateTransaction`, wait for expiry) | The limit ends by itself after 30 days: the wallet signs it once and Hedera runs it on that date, even if Sharkly is down | No |
+| **NFT allowance** (`AccountAllowanceApproveTransaction` for one serial) | Selling from your own wallet: SentX may move only that NFT, at the price you chose. Sharkly checks the transaction before your wallet signs it | No |
 | **Consensus Service** | One topic per user with the encrypted history, and one [public topic](https://hashscan.io/mainnet/topic/0.0.10977804) with every purchase the agent finished | No |
 | **Wallet message signing** | Login without transactions or passwords | No |
 | **Mirror node** | Your HBAR balance, allowances, token rules, ownership and the result of each transaction | Wallet view only |
@@ -119,6 +121,15 @@ when the order is written and again before buying.
 Right after the limit, the wallet signs a second transaction: a scheduled one that sets the allowance back to zero
 in 30 days. Hedera keeps it and runs it on that date by itself, so a forgotten permission does not stay open, even if
 Sharkly is offline or gone. The panel reads the date from the mirror node and links to the schedule on HashScan.
+
+### Selling from the chat
+
+Write "sell my dragon 1079 for 120" or just "sell my dragon" and Sharkly reads your wallet on the mirror node,
+finds the NFT and, if you gave no price, suggests one from real sales, the floor and its rarity. A card appears in the
+chat, and one press opens your wallet to sign. SentX prepares the transaction, an allowance for that single NFT to its
+market account, and Sharkly opens it before your wallet sees it: it refuses anything that is not exactly that NFT,
+that spender and your account as payer. The NFT never leaves your wallet until someone buys it. "Take it off sale"
+works the same way, and the Your NFTs page shows the whole wallet with pictures for those who prefer to look.
 
 ### A public record of the agent
 
@@ -189,7 +200,7 @@ Text inside pictures is treated as data, and the order still has to pass the che
 ## Roadmap
 
 1. Buy straight from the user's allowance, with no forwarding, if SentX supports it.
-2. Sell for the user: accept offers or list at a target price.
+2. Accept collection offers from the chat, once SentX exposes them to affiliates.
 3. Alerts on Telegram and X when it finds or buys something.
 4. Verifiable identity for the agent with HCS-14.
 
