@@ -99,6 +99,8 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
   const limitVerify = limiter(10, 60_000);
   const limitPictures = limiter(600, 60_000);
   const limitShapes = limiter(40, 60_000);
+  // SentX allows about one request a second per key, so no account may take it all.
+  const limitMarket = limiter(30, 60_000);
 
   const readCookie = (req) =>
     req.headers.cookie?.split(';').map((c) => c.trim().split('=')).find(([name]) => name === COOKIE)?.[1];
@@ -505,6 +507,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
 
   /** Name, picture and rarity of one NFT, asked one at a time because SentX allows one request a second. */
   api.get('/nft', async (req, res) => {
+    limitMarket(req.accountId);
     const token = String(req.query.token ?? '');
     const serial = Number(req.query.serial);
     if (!/^0\.0\.\d+$/.test(token) || !Number.isInteger(serial)) return res.status(400).json({ error: 'That NFT is not valid.' });
@@ -514,6 +517,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
 
   /** Open offers that would buy this NFT now: on it, on the collection and on its traits. */
   api.get('/offers', async (req, res) => {
+    limitMarket(req.accountId);
     const token = String(req.query.token ?? '');
     const serial = Number(req.query.serial);
     if (!/^0\.0\.\d+$/.test(token) || !Number.isInteger(serial)) return res.status(400).json({ error: 'That NFT is not valid.' });
@@ -521,6 +525,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
   });
 
   api.get('/my-nfts', async (req, res) => {
+    limitMarket(req.accountId);
     res.json({ nfts: await listings.mine(req.accountId) });
   });
 
