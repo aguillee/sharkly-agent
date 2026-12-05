@@ -281,6 +281,7 @@ Text inside pictures is treated as data, and the order still has to pass the che
 2. Mint from SentX launchpad drops the moment they open, within the same allowance.
 3. Bid in SentX auctions up to a maximum and stop when it is passed.
 4. Buy straight from the user's allowance, with no forwarding, if SentX supports it.
+5. List many NFTs with one signature, with a Hedera atomic batch, once SentX and the wallets accept it. Today each listing is a transaction SentX builds and checks on its own, so each one is signed.
 
 The specification was written before the code: [docs/SPEC.md](docs/SPEC.md).
 
