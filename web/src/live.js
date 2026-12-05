@@ -17,7 +17,7 @@ export function dayBars(hours, { labels = true } = {}) {
 /** What a movement of the market meant for this person. */
 function meaning(e) {
   const mine = state.orders.filter((o) => ['active', 'paused'].includes(o.status) && o.spec.token === e.token);
-  if (!mine.length) return ['', 'Outside your orders'];
+  if (!mine.length) return ['', ''];
   if (e.type === 'sold') return ['mine', 'Your collection, sold to somebody'];
   if (e.type === 'delisted') return ['mine', 'Your collection, no longer for sale'];
   return ['mine', e.priceHbar !== null && e.priceHbar <= Math.max(...mine.map((o) => o.spec.maxPriceHbar ?? Infinity)) ? 'Your collection and your price, checked against your order' : 'Your collection, above your price'];
@@ -27,7 +27,7 @@ const movement = (e) => {
   const [kind, text] = meaning(e);
   return h('li', { class: `${kind} ${e.readAt && Date.now() - e.readAt < 3000 ? 'new' : ''}` },
     picture(e.image, '', 120),
-    h('div', { class: 'move-name' }, h('p', {}, nftName(e)), h('p', { class: 'small' }, e.collection ?? e.token)),
+    h('div', { class: 'move-name' }, h('p', {}, nftName(e)), h('p', { class: 'small' }, e.collection ?? state.orders.find((o) => o.spec.token === e.token)?.spec.collection ?? e.token)),
     h('p', { class: 'move-type' }, MOVEMENT[e.type] ?? e.type),
     h('p', { class: 'move-price' }, e.priceHbar === null ? 'Not in HBAR' : hbar(e.priceHbar)),
     h('p', { class: 'small move-meaning' }, text),
