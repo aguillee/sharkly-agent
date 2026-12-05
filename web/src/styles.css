@@ -485,3 +485,100 @@ details[open] > summary { margin-bottom: 8px; }
 .sale-card { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; align-items: center; max-width: 440px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
 .sale-card .picture { width: 96px; height: 96px; border-radius: 8px; }
 .sale-card > div { display: grid; gap: 6px; justify-items: start; }
+
+/* ── Day ─────────────────────────────────────────────────────────
+   Bright water: white glass surfaces with soft depth, one azure for what you press,
+   and the sea itself only where Sharkly is watching. */
+:root {
+  --page: #f4f7f9;
+  --card: #ffffff;
+  --raised: #edf2f5;
+  --line: rgb(10 37 48 / 10%);
+  --ink: #0a6fd6;
+  --ink-raised: #0860bb;
+  --on-ink: #0a2530;
+  --on-ink-soft: #58707b;
+  --link: #0a6fd6;
+  --lift: 0 0 0 1px rgb(10 37 48 / 7%), 0 1px 2px rgb(10 37 48 / 5%), 0 8px 24px -8px rgb(10 37 48 / 10%);
+  --lift-high: 0 0 0 1px rgb(10 37 48 / 6%), 0 2px 4px rgb(10 37 48 / 5%), 0 20px 40px -12px rgb(10 37 48 / 18%);
+  background: var(--page);
+}
+.brand img { border-radius: 9px; box-shadow: 0 2px 6px rgb(10 60 120 / 18%); }
+.avatar img { border-radius: 9px; box-shadow: 0 2px 6px rgb(10 60 120 / 16%); }
+
+/* Buttons feel like keys: a little height, a soft edge and depth when they matter */
+.button { min-height: 38px; border-radius: 10px; border-color: transparent; box-shadow: var(--lift); transition: background 0.15s, box-shadow 0.15s, transform 0.1s; }
+.button:hover { background: var(--card); box-shadow: var(--lift-high); }
+.button:active { transform: scale(0.98); }
+.button.primary { background: linear-gradient(to bottom, #1a82ea, var(--ink)); border-color: transparent; color: #fff; box-shadow: 0 1px 0 rgb(255 255 255 / 25%) inset, 0 1px 2px rgb(10 60 120 / 25%), 0 8px 20px -8px rgb(10 111 214 / 55%); }
+.button.primary:hover { background: linear-gradient(to bottom, #0f78e0, var(--ink-raised)); }
+.button.quiet, .button.quiet:hover { box-shadow: none; background: none; }
+.icon-button { border-radius: 12px; }
+.icon-button.send { background: linear-gradient(to bottom, #1a82ea, var(--ink)); box-shadow: 0 6px 14px -6px rgb(10 111 214 / 60%); }
+.notice { border: 0; border-radius: 14px; box-shadow: var(--lift); }
+
+/* Side: frosted white instead of night */
+.side { background: rgb(255 255 255 / 78%); backdrop-filter: saturate(1.4) blur(20px); -webkit-backdrop-filter: saturate(1.4) blur(20px); color: var(--text); border-right: 1px solid var(--line); }
+.side .small { color: var(--muted); }
+.side :focus-visible { outline-color: var(--link); }
+.side button:not(.button):hover, .side .selected, .watch-card[aria-current] { background: var(--raised) !important; }
+.side-orders { border-top-color: var(--line); scrollbar-color: var(--raised) transparent; }
+.side-end { border-top-color: var(--line); }
+.side .status { color: var(--muted); }
+.side .status.active { color: var(--good); }
+.side .status.waiting, .side .status.paused { color: var(--warn); }
+.side .side-orders button.icon-button:not(.button) { color: var(--muted); }
+.side .side-orders button.icon-button:not(.button):hover { color: var(--text); }
+.side-orders .deleting .button.quiet { color: var(--soft); }
+.side-orders .picture { border-radius: 10px; }
+.button.stop { background: var(--card); border-color: transparent; color: var(--text); }
+.button.stop:hover { background: var(--bad); color: #fff; }
+.side .button.primary { background: linear-gradient(to bottom, #1a82ea, var(--ink)); color: #fff; }
+
+/* Where Sharkly is watching: a window onto bright water, the words on frosted glass below it */
+.side button.watch-card { position: relative; overflow: hidden; gap: 8px; padding: 92px 12px 12px; border-radius: 18px; text-align: left;
+  background: linear-gradient(to bottom, rgb(255 255 255 / 0%) 42%, rgb(255 255 255 / 92%) 62%, #fff 82%), url('/sea.webp') center 60% / cover;
+  box-shadow: var(--lift); transition: box-shadow 0.2s; }
+.side button.watch-card:hover, .side button.watch-card[aria-current] { background: linear-gradient(to bottom, rgb(255 255 255 / 0%) 42%, rgb(255 255 255 / 92%) 62%, #fff 82%), url('/sea.webp') center 60% / cover !important; box-shadow: var(--lift-high); }
+.side button.watch-card[aria-current] { box-shadow: 0 0 0 2px var(--ink), var(--lift-high); }
+.watch-card .watch-line { min-height: 0; font-weight: 500; }
+.day-bars li { border-color: rgb(10 37 48 / 14%); }
+.day-bars span { background: rgb(10 111 214 / 35%); }
+.day-bars [data-hour='now'] { background: var(--ink); }
+.watch .day-bars span { background: rgb(10 111 214 / 55%); }
+.watch .day-bars [data-hour='now'] { background: var(--ink); }
+
+/* Surfaces you work with lift off the page */
+.compose { border: 0; border-radius: 20px; box-shadow: var(--lift-high); }
+.compose:focus-within { box-shadow: 0 0 0 2px rgb(10 111 214 / 45%), var(--lift-high); }
+.turn.user .says { border-radius: 20px 20px 6px 20px; background: linear-gradient(to bottom, #1a82ea, var(--ink)); box-shadow: 0 6px 16px -8px rgb(10 111 214 / 55%); }
+.sale-card { border: 0; border-radius: 18px; background: var(--card); box-shadow: var(--lift-high); }
+.sale-card .picture { border-radius: 12px; }
+.shown .spotlight, .sent-photo { border-radius: 14px; }
+.mode { border: 0; border-radius: 14px; box-shadow: var(--lift); }
+.mode:has(:checked) { box-shadow: 0 0 0 2px var(--ink), var(--lift); }
+.mode input { accent-color: var(--ink); }
+.draft { border-left: 0; box-shadow: -1px 0 0 var(--line), -12px 0 32px -16px rgb(10 37 48 / 14%); }
+.collection-group { box-shadow: var(--lift); border-radius: 18px; }
+.collection-head { border-radius: 18px; }
+.collection-head .picture { border-radius: 10px; }
+.shelf .picture { border-radius: 14px; box-shadow: 0 1px 2px rgb(10 37 48 / 8%); transition: transform 0.2s, box-shadow 0.2s; }
+.shelf button:hover .picture { transform: translateY(-2px); box-shadow: 0 12px 24px -10px rgb(10 37 48 / 28%); }
+.shelf button:hover .shelf-name { text-decoration: none; }
+.sell-picture .picture { border-radius: 20px; box-shadow: var(--lift-high); }
+.offers ul { border: 0; border-radius: 14px; background: var(--card); box-shadow: var(--lift); }
+.nft-search { border-radius: 12px; box-shadow: var(--lift); }
+.nft-search:focus-within { box-shadow: 0 0 0 2px rgb(10 111 214 / 45%), var(--lift); }
+.waiting-for .picture, .moves .picture { border-radius: 10px; }
+.examples button { border-bottom-color: var(--line); }
+.moves .mine { background: linear-gradient(to right, var(--ink) 3px, transparent 3px); }
+@keyframes arrive { from { background: rgb(10 111 214 / 14%); } }
+.phone-top, .phone-tabs { background: rgb(255 255 255 / 94%); backdrop-filter: saturate(1.4) blur(20px); -webkit-backdrop-filter: saturate(1.4) blur(20px); }
+@media (max-width: 900px) {
+  .phone-top { border-bottom: 1px solid var(--line); }
+  .phone-top .button.primary { background: linear-gradient(to bottom, #1a82ea, var(--ink)); color: #fff; }
+  .phone-tabs .selected { color: var(--ink); }
+  .phone-orders button { border: 0; border-radius: 14px; background: var(--card); box-shadow: var(--lift); }
+  .phone-orders .selected { box-shadow: 0 0 0 2px var(--ink), var(--lift); }
+}
+.hero-hunt .says, .ways .says { border-radius: 20px 20px 6px 20px; background: linear-gradient(to bottom, #1a82ea, var(--ink)); }

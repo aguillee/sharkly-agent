@@ -10,7 +10,7 @@ export function landing({ settings, collections, connect, notice }) {
 
   return h('div', { class: 'landing' },
     h('header', { class: 'landing-top' },
-      h('span', { class: 'brand' }, h('img', { src: '/shark.png', alt: '', width: 36, height: 36 }), 'Sharkly'),
+      h('span', { class: 'brand' }, h('img', { src: '/sharkly-icon.png', alt: '', width: 36, height: 36 }), 'Sharkly'),
       h('nav', { class: 'top-links' },
         settings.publicRecord && link(`https://hashscan.io/${settings.network}/topic/${settings.publicRecord}`, 'Every purchase on Hedera'),
         link('https://github.com/aguillee/sharkly-agent', 'Source code'))),

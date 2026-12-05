@@ -5,7 +5,7 @@ import { statusOf } from './order.js';
 import { render, state } from './store.js';
 import { button, coverOf, h, hbar, icon, iconButton, picture, titleOf } from './ui.js';
 
-const brand = () => h('span', { class: 'brand' }, h('img', { src: '/shark.png', alt: '', width: 32, height: 32 }), 'Sharkly');
+const brand = () => h('span', { class: 'brand' }, h('img', { src: '/sharkly-icon.png', alt: '', width: 32, height: 32 }), 'Sharkly');
 
 /** Under "Wallet and limit": the HBAR in the wallet and, with real money, what Sharkly may still take. */
 function walletLine() {

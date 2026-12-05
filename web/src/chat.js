@@ -11,7 +11,7 @@ const EXAMPLES = [
   ['Just ask', 'What are Hashly Dragons really selling for this month?'],
 ];
 
-const avatar = (thinking) => h('span', { class: thinking ? 'avatar thinking' : 'avatar' }, h('img', { src: '/shark.png', alt: '', width: 32, height: 32 }));
+const avatar = (thinking) => h('span', { class: thinking ? 'avatar thinking' : 'avatar' }, h('img', { src: '/sharkly-icon.png', alt: '', width: 32, height: 32 }));
 
 function message(m, last, index) {
   // With an order on screen, its own card already shows these.
