@@ -78,15 +78,22 @@ const thinking = (c) =>
 
 function modePicker(draft) {
   const c = state.composer;
-  const option = (mode, title, text, disabled) =>
-    h('label', { class: disabled ? 'mode off' : 'mode' },
-      h('input', { type: 'radio', name: 'mode', value: mode, checked: c.mode === mode, disabled, onChange: () => { c.mode = mode; render(); } }),
+  // Something in the order needs judging: choosing to buy at once asks Sharkly to rewrite it
+  // without that, turning what a program can check (such as the seller) into a condition.
+  const pick = (mode) => {
+    if (mode === 'direct' && !draft.canBuyDirectly) return send('Buy as soon as one fits, without studying each one');
+    c.mode = mode;
+    render();
+  };
+  const option = (mode, title, text) =>
+    h('label', { class: 'mode' },
+      h('input', { type: 'radio', name: 'mode', value: mode, checked: c.mode === mode, disabled: c.busy, onChange: () => pick(mode) }),
       h('span', {}, h('span', { class: 'mode-title' }, title), h('span', { class: 'small' }, text)));
   return h('fieldset', { class: 'modes' },
     h('legend', {}, 'How to buy'),
     option('direct', 'Buy as soon as one fits', draft.canBuyDirectly
       ? draft.spec.maxPriceHbar === null ? 'The cheapest one that meets this, at whatever it costs then' : `The cheapest one that meets this, up to ${hbar(draft.spec.maxPriceHbar)}, without judging the price`
-      : 'This order asks for something that needs judging', !draft.canBuyDirectly),
+      : `Sharkly rewrites the order without what needs judging${draft.spec.preferences ? `: "${draft.spec.preferences}"` : ''}`),
     option('study', 'Study each one first', 'It reads real sales and buys only when the price is fair'));
 }
 
