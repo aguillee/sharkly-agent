@@ -100,7 +100,7 @@ function saleBatch(sales, index) {
     action: open.length > 0 && button(
       unlist ? (open.length > 1 ? `Take all ${open.length} off sale` : 'Take it off sale') : open.length > 1 ? `Sell all ${open.length}` : `Sell it for ${hbar(open[0].priceHbar)}`,
       () => (open.length > 1 ? sellAllFromChat(sales) : sellFromChat(open[0])), { kind: 'primary', name: open.length > 1 ? 'sell-all' : 'sell' }),
-    rows: sales.map((x) => row(x, status(x), !x.done && open.length > 1 && open.includes(x) && h('button', { type: 'button', class: 'inline-button', onClick: () => sellFromChat(x) }, 'Only this'))),
+    rows: sales.map((x) => row(x, status(x), !x.done && open.length > 1 && open.includes(x) && h('button', { type: 'button', class: 'row-action', onClick: () => sellFromChat(x) }, 'Just this one'))),
   });
 }
 
@@ -146,7 +146,7 @@ function sendBatch(cards, index) {
         problems.length > 0 && h('p', { class: 'small warn-text' }, single ? single.problemText : `${problems.length} cannot go: ${problems[0].problemText}`),
       ],
     action: label && button(label, () => sendFromChat(open.length > 1 ? cards : [open[0]]), { kind: 'primary', name: open.length > 1 ? 'send-all' : 'send' }),
-    rows: cards.map((c) => row(c, how(c), !c.done && !c.problem && open.length > 1 && h('button', { type: 'button', class: 'inline-button', onClick: () => sendFromChat([c]) }, 'Only this'), Boolean(c.problem))),
+    rows: cards.map((c) => row(c, how(c), !c.done && !c.problem && open.length > 1 && h('button', { type: 'button', class: 'row-action', onClick: () => sendFromChat([c]) }, 'Just this one'), Boolean(c.problem))),
   });
 }
 

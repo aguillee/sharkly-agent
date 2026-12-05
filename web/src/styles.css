@@ -986,3 +986,8 @@ blockquote { font-size: 15px; line-height: 23px; }
 .agent-row .run-time { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .run-mark.done.good { border-color: var(--good); color: var(--good); }
 @media (prefers-reduced-motion: reduce) { .slot.buying { animation: none; } }
+
+/* "Just this one" at the end of a row in a card of several NFTs. */
+.row-action { height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--soft); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s; }
+.row-action:hover { background: var(--page); color: var(--text); }
+.row-action:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
