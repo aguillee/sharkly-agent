@@ -51,7 +51,7 @@ function limiter(max, windowMs) {
   };
 }
 
-export function createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, chats, market, mirror, config, bus, pictures, traitShapes, now = Date.now }) {
+export function createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, chats, market, mirror, chain, config, bus, pictures, traitShapes, now = Date.now }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
@@ -334,6 +334,8 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     });
     const order = viewOrder(db.get('SELECT * FROM orders WHERE id = ?', id));
     order.costHbar = await costOf(result.spec);
+    // Hedera only delivers an NFT to a wallet associated with its collection.
+    order.needsAssociation = !(await mirror.canReceive(req.accountId, result.spec.token).catch(() => true));
     res.json({ status: 'ready', message: result.message, photos: result.photos, steps: result.steps, reasoning: result.reasoning, order });
   });
 
@@ -375,6 +377,8 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     const view = viewOrder(ownOrder(req));
     record(order, 'rule_confirmed', { rule: order.rule_text, order: view.spec });
     engine.scanNow(order);
+    // The agent associates the collection now, so a purchase hours later does not wait for it.
+    chain?.ensureAssociated(spec.token).catch((err) => record(order, 'association_failed', { reason: err.message }));
     res.json({ order: view });
   });
 
@@ -471,6 +475,13 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     const { action = 'list', token, serial, priceHbar } = req.body ?? {};
     if (!['list', 'unlist'].includes(action)) return res.status(400).json({ error: 'Unknown action.' });
     res.json(await listings.prepare(req.accountId, { action, token: String(token ?? ''), serial: Number(serial), priceHbar: Number(priceHbar) }));
+  });
+
+  /** Whether the wallet can receive NFTs of this collection, after it signs the association. */
+  api.get('/associated', async (req, res) => {
+    const token = String(req.query.token ?? '');
+    if (!/^0\.0\.\d+$/.test(token)) return res.status(400).json({ error: 'That collection is not valid.' });
+    res.json({ associated: await mirror.canReceive(req.accountId, token) });
   });
 
   /** Whether Hedera already shows the whole collection approved for SentX, after the wallet signs it. */

@@ -46,6 +46,21 @@ export function createMirror({ baseUrl, fetchImpl = fetch }) {
 
     getToken: (tokenId) => get(`tokens/${tokenId}`),
 
+    /**
+     * Whether the account can receive an NFT of this collection: it is associated, or it has
+     * a free automatic association (-1 means unlimited).
+     */
+    async canReceive(accountId, tokenId) {
+      if (await this.isAssociated(accountId, tokenId)) return true;
+      const account = await get(`accounts/${accountId}`);
+      const max = account?.max_automatic_token_associations ?? 0;
+      if (max === -1) return true;
+      if (max === 0) return false;
+      const res = await get(`accounts/${accountId}/tokens?limit=100`);
+      const used = (res?.tokens ?? []).filter((t) => t.automatic_association).length;
+      return used < max && !res?.links?.next;
+    },
+
     /** Collections where the owner let this spender move every NFT ("approved for all"). */
     async getCollectionApprovals(owner, spender) {
       const tokens = new Set();

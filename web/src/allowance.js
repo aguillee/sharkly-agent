@@ -1,7 +1,7 @@
 // The one transaction users sign. It lives apart from the wallet code so that it
 // can be tested without a wallet.
 
-import { AccountAllowanceApproveTransaction, AccountId, Hbar, ScheduleCreateTransaction, Timestamp, TransactionId } from '@hiero-ledger/sdk';
+import { AccountAllowanceApproveTransaction, AccountId, Hbar, ScheduleCreateTransaction, Timestamp, TokenAssociateTransaction, TransactionId } from '@hiero-ledger/sdk';
 
 /** Days until the limit ends by itself. Hedera keeps a scheduled transaction for 62 days at most. */
 export const END_DAYS = 30;
@@ -20,6 +20,16 @@ export function allowanceTransaction({ owner, spender, hbar }) {
       .setNodeAccountIds([anyNode()])
       .freeze()
   );
+}
+
+/** Lets the wallet hold NFTs of a collection, which Hedera asks before it can receive one. */
+export function associateTransaction({ owner, token }) {
+  return new TokenAssociateTransaction()
+    .setAccountId(owner)
+    .setTokenIds([token])
+    .setTransactionId(TransactionId.generate(owner))
+    .setNodeAccountIds([anyNode()])
+    .freeze();
 }
 
 /**

@@ -43,7 +43,7 @@ function setup({ verdict = 'buy', listings = [], users = ['0.0.42'], spec: specE
   const chain = createDryRunChain();
   const now = () => time;
   const audit = createAudit({ db, chain, config, bus, now });
-  const purchases = createPurchases({ db, chain, mirror: {}, market, audit, config, now });
+  const purchases = createPurchases({ db, chain, mirror: { canReceive: async () => true }, market, audit, config, now });
   const engine = createEngine({ db, market, analyst, purchases, audit, watch: createWatch({ db, market, bus, config, now }), bus, config, now });
   const spec = {
     token: TOKEN, collection: 'Pins', maxPriceTinybar: hbarToTinybar(100), quantity: 1, traits: [], maxRarityRank: null,

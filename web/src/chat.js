@@ -100,6 +100,7 @@ function draftPanel(draft) {
   // Raise the allowance by what is missing, keeping what other orders already count on.
   const raiseTo = short ? Math.ceil((state.me.allowance?.remainingHbar ?? 0) + need - left) : null;
   const poor = short && balance != null && balance < need;
+  const associate = draft.needsAssociation && !state.settings.dryRun;
   return h('aside', { class: 'draft', 'aria-label': 'Your order', 'data-keep-scroll': 'draft' },
     spotlight(image, trait, titleOf(spec), 800),
     h('div', { class: 'draft-body' },
@@ -114,9 +115,10 @@ function draftPanel(draft) {
       poor
         ? h('p', { class: 'small warn-text' }, `Your wallet has ${hbar(balance)} and this needs about ${hbar(need)}`)
         : short && h('p', { class: 'small' }, `Your allowance has ${hbar(left)} left. The button raises it to ${hbar(raiseTo)} in your wallet first${state.me.allowance?.endsAt ? '' : ', with two signatures: the allowance and the date it ends'}`),
+      associate && h('p', { class: 'small' }, `Your wallet is not associated with ${spec.collection} yet, and Hedera needs that to deliver the NFT. The button asks your wallet for it first`),
       short && !poor
-        ? button(`Approve ${hbar(raiseTo)} and start`, () => approveAndConfirm(raiseTo), { kind: 'primary wide', name: 'confirm' })
-        : button('Confirm and start', confirmDraft, { kind: 'primary wide', name: 'confirm' }),
+        ? button(`${associate ? 'Associate, approve' : 'Approve'} ${hbar(raiseTo)} and start`, () => approveAndConfirm(raiseTo), { kind: 'primary wide', name: 'confirm' })
+        : button(associate ? `Associate ${spec.collection} and start` : 'Confirm and start', confirmDraft, { kind: 'primary wide', name: 'confirm' }),
       h('p', { class: 'small' }, spec.startsAt ? `It starts ${time(spec.startsAt)} and works until ${date(spec.expiresAt)}, also with this page closed` : `It works until ${date(spec.expiresAt)}, also with this page closed`),
     ),
   );

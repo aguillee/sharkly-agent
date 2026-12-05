@@ -18,7 +18,7 @@ async function setup(t, extra = {}) {
   };
   const scans = [];
   const spec = { token: '0.0.7', collection: 'Pins', maxPriceTinybar: 9e9, quantity: 1, traits: [], expiresAt: Date.now() + 1e9 };
-  const mirror = { getAllowance: async () => ({ remaining: 2e10, balance: 1e10, usable: 1e10 }) };
+  const mirror = { getAllowance: async () => ({ remaining: 2e10, balance: 1e10, usable: 1e10 }), canReceive: async () => true };
   const audit = createAudit({ db, config, bus });
   const watch = createWatch({ db, market: {}, bus, config });
   const app = createApp({

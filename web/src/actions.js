@@ -370,14 +370,32 @@ export function suggest(text) {
   field.setSelectionRange(field.value.length, field.value.length);
 }
 
-export const confirmDraft = () => act('confirm', startDraft);
+export const confirmDraft = () =>
+  act('confirm', async () => {
+    await associateIfNeeded();
+    await startDraft();
+  });
 
 /** When the allowance is short: the wallet approves the new one (and its end date), then the order starts. */
 export const approveAndConfirm = (amount) =>
   act('confirm', async () => {
+    await associateIfNeeded();
     await applyAllowance(amount);
     await startDraft();
   });
+
+/** Hedera only delivers an NFT to a wallet associated with its collection, so that comes first. */
+async function associateIfNeeded() {
+  const { draft } = state.composer;
+  if (!draft?.needsAssociation || state.settings.dryRun) return;
+  const { token, collection } = draft.spec;
+  state.notice = { kind: 'ok', text: `Approve in your wallet the association with ${collection}, so it can receive the NFT` };
+  render();
+  const { associateToken } = await wallet();
+  await associateToken(walletSettings(), state.me.accountId, token);
+  for (let i = 0; i < 15 && !(await get(`/associated?token=${token}`)).associated; i++) await new Promise((r) => setTimeout(r, 2000));
+  draft.needsAssociation = false;
+}
 
 async function startDraft() {
     const { draft, mode, replaces } = state.composer;

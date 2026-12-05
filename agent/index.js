@@ -67,7 +67,7 @@ const rules = createRules({ llm, market, mirror, config, fetchImage: (image) => 
 const showcase = createShowcase({ market, mirror });
 const listings = createListings({ db, sentx, mirror, market, audit, config });
 const chats = createChats({ db });
-const app = createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, chats, market, mirror, config, bus, pictures, traitShapes });
+const app = createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, chats, market, mirror, chain, config, bus, pictures, traitShapes });
 
 const server = app.listen(config.port, config.host, () => {
   const mode = config.dryRun ? 'DRY RUN, no transaction is sent' : `LIVE on ${config.network}`;

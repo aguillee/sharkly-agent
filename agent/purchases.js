@@ -119,6 +119,11 @@ export function createPurchases({ db, chain, mirror, market, audit, config, now 
         // Associating costs a little; doing it before touching the user's money
         // means a failure here costs them nothing.
         try {
+          if (!(await mirror.canReceive(p.account_id, p.token))) {
+            move(p, 'failed', { error: 'USER_NOT_ASSOCIATED' });
+            log(p, 'purchase_failed', { reason: 'wallet_not_associated', moneyMoved: false });
+            return true;
+          }
           await chain.ensureAssociated(p.token);
           const listing = await market.getListingOf(p.token, p.serial);
           const seller = JSON.parse(db.get('SELECT spec_json FROM orders WHERE id = ?', p.order_id)?.spec_json ?? '{}').seller;

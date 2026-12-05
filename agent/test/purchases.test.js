@@ -8,7 +8,7 @@ import { hbarToTinybar } from '../hbar.js';
 const USER = '0.0.4242';
 const PRICE = hbarToTinybar(90);
 
-function setup({ chain: overrides = {}, allowance = hbarToTinybar(500), agentBalance = hbarToTinybar(50), listingPrice = PRICE, quantity = 1, seller = null, listingSeller = '0.0.50' } = {}) {
+function setup({ chain: overrides = {}, allowance = hbarToTinybar(500), agentBalance = hbarToTinybar(50), listingPrice = PRICE, quantity = 1, associated = true, seller = null, listingSeller = '0.0.50' } = {}) {
   let time = 1_800_000_000_000;
   const db = openDb(':memory:');
   const sent = [];
@@ -37,7 +37,7 @@ function setup({ chain: overrides = {}, allowance = hbarToTinybar(500), agentBal
     db, chain, wait: async () => {},
     now: () => time,
     config: { limits, agentAccountId: '0.0.1001' },
-    mirror: { getAllowance: async () => ({ usable: allowance }), getBalanceTinybar: async () => agentBalance, canReceive: async () => true },
+    mirror: { getAllowance: async () => ({ usable: allowance }), getBalanceTinybar: async () => agentBalance, canReceive: async () => associated },
     market: { getListingOf: async () => (listingPrice === null ? null : { priceTinybar: listingPrice, seller: listingSeller }) },
     audit: { record: (e) => events.push(e) },
   };
@@ -77,8 +77,8 @@ test('if the listing changed, no money moves', async () => {
   }
 });
 
-test('no money moves if the seller is not the one asked for', async () => {
-  for (const s of [setup({ seller: '0.0.961733' })]) {
+test('no money moves if the wallet cannot receive the NFT or the seller is not the one asked for', async () => {
+  for (const s of [setup({ associated: false }), setup({ seller: '0.0.961733' })]) {
     assert.equal((await s.purchases.run(s.start())).state, 'failed');
     assert.deepEqual(s.sent, []);
   }
