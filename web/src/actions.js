@@ -249,12 +249,22 @@ export const sellAllFromChat = (sales) =>
       render();
       await oneSale(sale, sale.action ?? 'list', sale.priceHbar);
       sale.done = true;
+      await saveChat();
     }
     await saveChat();
     const listed = left.filter((x) => x.action !== 'unlist').length;
     state.notice = { kind: 'ok', text: listed ? `${listed} for sale on SentX. They stay in your wallet until someone buys them.` : `${left.length} no longer for sale.` };
     state.nfts = null;
   });
+
+/** Writes a signed send down once Hedera shows it, and marks its cards as done. */
+async function recordSend(txId, batch) {
+  const { how, at, memo } = batch[0];
+  const items = batch.map(({ token, serial, to }) => ({ token, serial, to }));
+  await post('/sends/record', { txId, how, at, memo, items });
+  for (const c of batch) c.done = true;
+  await saveChat();
+}
 
 /**
  * Sends the NFTs the chat proposed, from the person's wallet. Those that go the same way on the
@@ -264,8 +274,16 @@ export const sendFromChat = (cards) =>
   act('send', async () => {
     if (state.settings.dryRun) throw new Error('This is a simulation, so nothing leaves your wallet.');
     const left = cards.filter((c) => !c.done && !c.problem);
+    // Signed before but not written down yet (Hedera was slow): check those, never sign them again.
+    const signed = new Map();
+    for (const c of left.filter((x) => x.tx)) signed.set(c.tx, [...(signed.get(c.tx) ?? []), c]);
+    for (const [txId, batch] of signed) {
+      state.notice = { kind: 'ok', text: 'Checking a send you already signed' };
+      render();
+      await recordSend(txId, batch);
+    }
     const groups = new Map();
-    for (const c of left) {
+    for (const c of left.filter((x) => !x.tx)) {
       const key = `${c.how}|${c.at ?? ''}|${c.memo ?? ''}`;
       groups.set(key, [...(groups.get(key) ?? []), c]);
     }
@@ -277,16 +295,17 @@ export const sendFromChat = (cards) =>
       render();
       const items = batch.map(({ token, serial, to }) => ({ token, serial, to }));
       const txId = await sendNfts(walletSettings(), state.me.accountId, { items, how, at, memo });
-      await post('/sends/record', { txId, how, at, memo, items });
-      for (const c of batch) { c.done = true; c.tx = txId; }
+      // Kept at once, so a slow answer from Hedera never leads to signing the same send twice.
+      for (const c of batch) c.tx = txId;
       await saveChat();
+      await recordSend(txId, batch);
     }
     const airdrops = left.filter((c) => c.how === 'airdrop' && !c.receiverReady).length;
     const later = left.filter((c) => c.how === 'scheduled').length;
     state.notice = {
       kind: 'ok',
       text: [
-        left.length - later && `${left.length - later} sent`,
+        left.length - later - airdrops && `${left.length - later - airdrops} sent`,
         airdrops && `${airdrops} waiting for the receiver to accept the airdrop`,
         later && `${later} scheduled on Hedera`,
       ].filter(Boolean).join(', ') + '.',
