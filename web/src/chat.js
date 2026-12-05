@@ -7,7 +7,7 @@ import { button, coverOf, explorer, facts, foldable, h, hbar, icon, iconButton, 
 
 const EXAMPLES = [
   ['Buy it as soon as it fits', 'A Hashly Dragon with the santuario shirt, up to 70 HBAR'],
-  ['Let Sharkly judge', 'Find me a Wild Tiger that is worth its price, around 900 HBAR'],
+  ['Study each one first', 'Find me a Wild Tiger that is worth its price, around 900 HBAR'],
   ['Sell one of yours', 'Sell my Hashly Dragon at a fair price'],
   ['Just ask', 'What are Hashly Dragons really selling for this month?'],
 ];
@@ -201,7 +201,7 @@ function draftPanel(draft) {
   return h('aside', { class: 'draft', 'aria-label': 'Your order', 'data-keep-scroll': 'draft' },
     spotlight(image, trait, titleOf(spec), 800),
     h('div', { class: 'draft-body' },
-      h('div', {}, h('h2', {}, titleOf(spec)), h('p', { class: 'small' }, trait ? 'Any NFT of the collection with the part that is lit' : spec.named?.length ? `From ${spec.collection}` : link(explorer('token', spec.token), spec.token))),
+      h('div', {}, h('h2', {}, titleOf(spec)), h('p', { class: 'small' }, trait ? `Any ${spec.collection} with the trait in the picture` : spec.named?.length ? `From ${spec.collection}` : link(explorer('token', spec.token), spec.token))),
       modePicker(draft),
       facts(spec, { mode: state.composer.mode, sayMode: false }),
     ),
@@ -252,7 +252,7 @@ const welcome = () => [
     h('p', { class: 'lead' }, 'Describe an NFT and the most you would pay, ask to sell one from your wallet, or ask about any collection on SentX'),
     compose(),
     h('ul', { class: 'examples' }, EXAMPLES.map(([title, text]) =>
-      h('li', {}, h('button', { type: 'button', onClick: () => suggest(text) }, h('span', { class: 'small' }, title), text)))),
+      h('li', {}, h('button', { type: 'button', onClick: () => send(text) }, h('span', { class: 'small' }, title), text)))),
   ),
   state.collections.length > 0 && h('section', { class: 'browse' },
     h('h2', {}, 'Most traded this month'),
