@@ -23,6 +23,7 @@ export async function act(name, fn) {
     await fn();
   } catch (err) {
     if (err.status === 401) return signOut();
+    if (err.quiet) return;
     state.notice = { kind: 'error', text: walletError(err) };
   } finally {
     state.busy = null;

@@ -774,3 +774,58 @@ blockquote { font-size: 15px; line-height: 23px; }
 .side-chat-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
 .side-orders li:hover > button.side-chat { padding-right: 40px; }
 .sale-list { display: grid; gap: 10px; justify-items: start; }
+
+/* Sharkly's own window to connect a wallet */
+.connect-overlay { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 24px; background: rgb(12 36 51 / 30%); -webkit-backdrop-filter: blur(12px) saturate(140%); backdrop-filter: blur(12px) saturate(140%); animation: connect-fade 0.18s ease-out; }
+.connect { width: 100%; max-width: 680px; border-radius: 24px; background: rgb(255 255 255 / 86%); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); box-shadow: var(--lift-high); color: var(--text); animation: connect-rise 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.connect-head { display: flex; justify-content: space-between; align-items: start; gap: 16px; padding: 24px 24px 0 28px; }
+.connect-head h2 { margin: 0; font-size: 22px; font-weight: 500; line-height: 1.15; letter-spacing: -0.02em; }
+.connect-head p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+.connect-body { display: grid; grid-template-columns: minmax(0, 1fr) 248px; gap: 24px; padding: 24px 28px 28px; }
+.connect-here { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.connect-here h3 { margin: 0; color: var(--muted); font-size: 13px; font-weight: 400; }
+.connect-here h3 + * { margin-bottom: 14px; }
+.connect-list { display: grid; gap: 8px; }
+.connect-wallet { display: grid; grid-template-columns: 40px minmax(0, 1fr) 18px; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border: 0; border-radius: 16px; background: var(--card); box-shadow: var(--lift); color: var(--text); text-align: left; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; }
+.connect-wallet:hover { transform: translateY(-1px); box-shadow: var(--lift-high); }
+.connect-wallet img { width: 40px; height: 40px; border-radius: 11px; }
+.connect-wallet svg { color: var(--muted); }
+.connect-wallet.busy svg { color: var(--link); animation: connect-pulse 1.2s ease-in-out infinite; }
+.connect-wallet-text { display: grid; gap: 2px; min-width: 0; }
+.connect-wallet-name { font-size: 15px; font-weight: 500; }
+.connect-wallet-state { color: #1d8a55; font-size: 13px; }
+.connect-wallet-state.waiting { color: var(--link); }
+.connect-empty { display: grid; gap: 6px; padding: 14px 16px; border-radius: 16px; background: var(--raised); font-size: 14px; }
+.connect-empty p { margin: 0; color: var(--soft); }
+.connect a { display: inline-flex; align-items: center; gap: 6px; color: var(--link); font-size: 14px; text-decoration: none; }
+.connect a:hover { text-decoration: underline; }
+.connect-paste { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 14px; background: var(--raised); }
+.connect-paste span { overflow: hidden; color: var(--muted); font: 400 12px/1.4 ui-monospace, 'SF Mono', Menlo, monospace; white-space: nowrap; text-overflow: ellipsis; }
+.connect-paste button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 0; border-radius: 10px; background: var(--card); box-shadow: var(--lift); color: var(--link); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.connect-paste button:disabled { color: var(--muted); cursor: default; }
+.connect-error { margin: 0; color: #b4232c; font-size: 13px; }
+.connect-phone { display: grid; align-content: start; gap: 10px; }
+.connect-code-frame { position: relative; aspect-ratio: 1; padding: 16px; border-radius: 20px; background: #fff; box-shadow: var(--lift); overflow: hidden; }
+.connect-code { position: relative; width: 100%; height: 100%; filter: blur(7px); opacity: 0.35; transition: filter 0.25s, opacity 0.25s; }
+.connect-code.shown { filter: none; opacity: 1; }
+.connect-code svg { display: block; width: 100%; height: 100%; }
+.connect-code-mark { position: absolute; top: 50%; left: 50%; width: 22%; height: 22%; transform: translate(-50%, -50%); border-radius: 22%; box-shadow: 0 0 0 4px #fff; }
+.connect-reveal { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; border: 0; background: rgb(255 255 255 / 40%); color: var(--text); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.connect-reveal svg { color: var(--link); }
+.connect-reveal:disabled { color: var(--muted); cursor: default; }
+.connect-caption { margin: 0; color: var(--muted); font-size: 13px; text-align: center; }
+.connect-note { margin: -8px 28px 20px; padding: 12px 14px; border-radius: 14px; background: rgb(23 132 242 / 7%); color: var(--soft); font-size: 13px; line-height: 1.5; }
+.connect-note a { display: inline; font-size: inherit; }
+.connect-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 28px; border-top: 1px solid var(--line); }
+.connect-network { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+@keyframes connect-fade { from { opacity: 0; } }
+@keyframes connect-rise { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@keyframes connect-pulse { 50% { opacity: 0.35; } }
+@media (max-width: 640px) {
+  .connect-overlay { align-items: end; padding: 0; }
+  .connect { border-radius: 24px 24px 0 0; }
+  .connect-body { grid-template-columns: minmax(0, 1fr); }
+  .connect-phone { display: none; }
+  .connect-foot { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { .connect-overlay, .connect, .connect-wallet.busy svg { animation: none; } }
