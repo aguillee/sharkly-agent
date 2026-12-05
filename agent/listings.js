@@ -72,7 +72,12 @@ export function createListings({ db, sentx, mirror, market, audit, config, now =
       transactionId = txId;
     }
     const ask = { saleVerificationCode: l.code, transactionId, user_address: accountId };
-    const res = l.action === 'list' ? await sentx.confirmList(ask) : await sentx.confirmUnlist(ask);
+    // SentX answers a refusal either as success false or as an HTTP error; both mean the same here.
+    const res = await (l.action === 'list' ? sentx.confirmList(ask) : sentx.confirmUnlist(ask)).catch((err) => {
+      const said = String(err.message).match(/"apimessage":"([^"]*)"/)?.[1];
+      if (!said && !/ 4\d\d /.test(String(err.message))) throw err;
+      return { success: false, apimessage: said ?? 'refused' };
+    });
     if (res?.success === false && !txId && !l.skip) {
       // SentX wants its own signature after all: the listing stays ready for the wallet.
       return { done: false, needsSignature: true };

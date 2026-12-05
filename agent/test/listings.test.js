@@ -41,7 +41,7 @@ function setup({ dryRun = false, owner = OWNER, result = 'SUCCESS', bytes = appr
   const events = [];
   const sentx = {
     requestListTx: async (p) => (told.push(['list', p]), { success: true, saleVerificationCode: 'code1', transBytes: { data: [...bytes] } }),
-    confirmList: async (p) => (told.push(['confirm', p]), confirmed),
+    confirmList: async (p) => { told.push(['confirm', p]); if (confirmed instanceof Error) throw confirmed; return confirmed; },
   };
   const mirror = {
     getNftOwner: async () => owner,
@@ -109,4 +109,12 @@ test('with the collection already approved, it first tries without a signature a
   const refused = setup({ approvedForAll: true, confirmed: { success: false, response: 'not approved' } });
   const second = await refused.listings.prepare(OWNER, { action: 'list', token: TOKEN, serial: 1079, priceHbar: 30 });
   assert.deepEqual(await refused.listings.confirm(OWNER, second.id, null), { done: false, needsSignature: true });
+
+  // SentX may refuse with an HTTP error instead: it still asks the wallet, never fails the page.
+  const mismatch = new Error('SentX confirmList 400 on https://api.sentx.io/x: {"success":false,"apimessage":"Transaction verification failed. Security check failed. CODE=TXMISMATCH"}');
+  const http = setup({ approvedForAll: true, confirmed: mismatch });
+  const third = await http.listings.prepare(OWNER, { action: 'list', token: TOKEN, serial: 1079, priceHbar: 30 });
+  assert.deepEqual(await http.listings.confirm(OWNER, third.id, null), { done: false, needsSignature: true });
+  const signed = await http.listings.prepare(OWNER, { action: 'list', token: TOKEN, serial: 1079, priceHbar: 30 });
+  await assert.rejects(http.listings.confirm(OWNER, signed.id, `${OWNER}@1.2`), /SentX said: Transaction verification failed/);
 });
