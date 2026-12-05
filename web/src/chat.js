@@ -1,4 +1,4 @@
-import { approveAndConfirm, attach, confirmDraft, newChat, nftKey, sellAllFromChat, sellFromChat, send, suggest } from './actions.js';
+import { approveAndConfirm, attach, confirmDraft, newChat, nftKey, sellAllFromChat, sellFromChat, send, sendFromChat, suggest } from './actions.js';
 import { get } from './api.js';
 import { date, readable, time } from './format.js';
 import { photoSrc, pictureFiles } from './photos.js';
@@ -38,6 +38,7 @@ function message(m, last, index) {
         m.sales.map(saleCard),
         m.sales.filter((x) => !x.done && (x.action === 'unlist' || x.priceHbar)).length > 1 &&
           button(m.sales.every((x) => x.action === 'unlist') ? `Take all ${m.sales.length} off sale` : `Sell all ${m.sales.filter((x) => !x.done).length}`, () => sellAllFromChat(m.sales), { kind: 'primary', name: 'sell-all' })),
+      m.sends?.length > 0 && sendList(m.sends),
       (m.reasoning?.length > 0 || m.steps?.length > 0) && foldable(`turn-${index}`, 'How it worked this out', understanding(m)),
     ));
 }
@@ -57,6 +58,36 @@ function saleCard(sale) {
         ? button(label, () => sellFromChat(sale), { kind: 'primary', name: unlist ? 'unsell' : 'sell' })
         : !sale.done && h('p', { class: 'small' }, 'Tell me the price and I will prepare it'),
       !sale.done && h('p', { class: 'small' }, 'The NFT stays in your wallet until someone buys it')));
+}
+
+function sendList(cards) {
+  const open = cards.filter((c) => !c.done && !c.problem);
+  const groups = new Map();
+  for (const c of open) groups.set(`${c.how}|${c.at ?? ''}`, (groups.get(`${c.how}|${c.at ?? ''}`) ?? 0) + 1);
+  const signatures = [...groups.values()].reduce((sum, n) => sum + Math.ceil(n / 10), 0);
+  return h('div', { class: 'sale-list' },
+    cards.map(sendCard),
+    open.length > 1 && button(`Send all ${open.length}`, () => sendFromChat(cards), { kind: 'primary', name: 'send-all' }),
+    open.length > 1 && h('p', { class: 'small' }, signatures > 1 ? `${signatures} signatures in your wallet, up to 10 NFTs each` : 'One signature in your wallet'));
+}
+
+function sendCard(card) {
+  pictureFor(card);
+  const status = card.problem ? card.problemText
+    : card.done ? (card.how === 'scheduled' ? `Scheduled on Hedera for ${time(card.at)}` : card.how === 'airdrop' && !card.receiverReady ? 'Airdropped. It waits until they accept it' : 'Sent')
+    : card.how === 'scheduled' ? `Hedera sends it by itself on ${time(card.at)}, even with Sharkly closed. It stays in your wallet until then`
+    : card.fallbackFee ? 'This collection charges a royalty when an NFT changes hands without a sale, so it goes as an airdrop and you pay it'
+    : card.how === 'airdrop' && !card.receiverReady ? `${card.to} has not associated ${card.collection}, so it goes as an airdrop that they accept in their wallet`
+    : 'It arrives in their wallet at once';
+  const label = card.how === 'scheduled' ? `Schedule for ${date(card.at)}` : card.how === 'airdrop' ? 'Send as airdrop' : 'Send it';
+  return h('div', { class: 'sale-card' },
+    picture(state.nftInfo[nftKey(card)]?.image ?? card.image, '', 240),
+    h('div', {},
+      h('p', {}, `${card.collection} #${card.serial} to ${card.to}`),
+      h('p', { class: card.problem ? 'small warn-text' : 'small' }, `${status} · ${card.token}`),
+      card.listed && !card.done && !card.problem && h('p', { class: 'small' }, 'It is for sale on SentX. Sending it ends that listing'),
+      card.done && card.tx && link(explorer('transaction', card.tx), 'See it on HashScan'),
+      !card.done && !card.problem && button(label, () => sendFromChat([card]), { kind: 'primary', name: 'send' })));
 }
 
 // Collections without a cover show each NFT's own picture, fetched once.

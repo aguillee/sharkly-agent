@@ -256,6 +256,44 @@ export const sellAllFromChat = (sales) =>
     state.nfts = null;
   });
 
+/**
+ * Sends the NFTs the chat proposed, from the person's wallet. Those that go the same way on the
+ * same date travel together, ten per signature, and each is written down once Hedera shows it.
+ */
+export const sendFromChat = (cards) =>
+  act('send', async () => {
+    if (state.settings.dryRun) throw new Error('This is a simulation, so nothing leaves your wallet.');
+    const left = cards.filter((c) => !c.done && !c.problem);
+    const groups = new Map();
+    for (const c of left) {
+      const key = `${c.how}|${c.at ?? ''}`;
+      groups.set(key, [...(groups.get(key) ?? []), c]);
+    }
+    const batches = [...groups.values()].flatMap((g) => Array.from({ length: Math.ceil(g.length / 10) }, (_, i) => g.slice(i * 10, i * 10 + 10)));
+    const { sendNfts } = await wallet();
+    for (const [i, batch] of batches.entries()) {
+      const { how, at } = batch[0];
+      state.notice = { kind: 'ok', text: batches.length > 1 ? `Signature ${i + 1} of ${batches.length}: ${batch.length} NFT${batch.length > 1 ? 's' : ''}` : 'Sign it in your wallet' };
+      render();
+      const items = batch.map(({ token, serial, to }) => ({ token, serial, to }));
+      const txId = await sendNfts(walletSettings(), state.me.accountId, { items, how, at });
+      await post('/sends/record', { txId, how, at, items });
+      for (const c of batch) { c.done = true; c.tx = txId; }
+      await saveChat();
+    }
+    const airdrops = left.filter((c) => c.how === 'airdrop' && !c.receiverReady).length;
+    const later = left.filter((c) => c.how === 'scheduled').length;
+    state.notice = {
+      kind: 'ok',
+      text: [
+        left.length - later && `${left.length - later} sent`,
+        airdrops && `${airdrops} waiting for the receiver to accept the airdrop`,
+        later && `${later} scheduled on Hedera`,
+      ].filter(Boolean).join(', ') + '.',
+    };
+    state.nfts = null;
+  });
+
 export function openNft(n) {
   state.sellPrice = null;
   state.selling = state.selling === nftKey(n) ? null : nftKey(n);
@@ -364,7 +402,7 @@ export async function send(text) {
     const sent = c.conversation.map(({ role, text: words, images: pictures }) => ({ role, text: words, ...(pictures ? { images: pictures } : {}) }));
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const result = await post('/orders/interpret', { conversation: sent, timeZone });
-    c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [], steps: result.steps ?? [], reasoning: result.reasoning ?? [], sales: result.status === 'sell' ? result.sales ?? [] : null });
+    c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [], steps: result.steps ?? [], reasoning: result.reasoning ?? [], sales: result.status === 'sell' ? result.sales ?? [] : null, sends: result.status === 'send' ? result.sends ?? [] : null });
     c.draft = result.status === 'ready' ? result.order : null;
     c.mode = c.draft?.spec.mode ?? null;
     await saveChat();

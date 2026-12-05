@@ -164,6 +164,9 @@ export function eventText({ type, data }) {
     case 'study': return [`Studied ${nft} at ${hbar(data.priceHbar)}${data.decision?.buy ? ' and approved it' : ' and did not buy it'}`, data.headline];
     case 'funds_received': return [`Took ${hbar(data.priceHbar)} from your allowance for ${nft}`, null];
     case 'nft_bought': return [`Bought ${nft} on SentX`, null];
+    case 'nft_sent': return [`Sent ${nft} to ${data.to}`, null];
+    case 'nft_airdropped': return [`Airdropped ${nft} to ${data.to}`, 'If they could not hold it yet, it waits until they accept it in their wallet.'];
+    case 'nft_send_scheduled': return [`Scheduled ${nft} for ${data.to}`, data.at ? `Hedera sends it by itself on ${new Date(data.at).toLocaleString()}.` : null];
     case 'nft_delivered': return [`Sent ${nft} to your wallet`, 'If you do not see it, open the pending airdrops in your wallet and claim it.'];
     case 'delivery_failed': return [`Could not deliver ${nft} yet`, 'The NFT is safe in the agent account. Sharkly keeps trying.'];
     case 'sale_failed': return [`The purchase of ${nft} failed`, /not enough balance/i.test(data.reason) ? 'SentX had not seen the money in the agent account yet. Your HBAR is being returned.' : 'Your HBAR is being returned.'];

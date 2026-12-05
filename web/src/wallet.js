@@ -8,7 +8,7 @@ import {
   HederaJsonRpcMethod,
   HederaSessionEvent,
 } from '@hashgraph/hedera-wallet-connect';
-import { allowanceTransaction, associateTransaction, collectionTransaction, END_DAYS, endTransaction } from './allowance.js';
+import { allowanceTransaction, associateTransaction, collectionTransaction, END_DAYS, endTransaction, sendTransaction } from './allowance.js';
 import { chooseWallet } from './connect.js';
 
 let connector;
@@ -94,6 +94,13 @@ export async function sendPrepared(settings, accountId, base64) {
 export async function associateToken(settings, accountId, token) {
   const signer = await getSigner(settings, accountId);
   const response = await associateTransaction({ owner: accountId, token }).executeWithSigner(signer);
+  return response.transactionId.toString();
+}
+
+/** Sends up to 10 NFTs in one signature. Returns the transaction id. */
+export async function sendNfts(settings, accountId, { items, how, at }) {
+  const signer = await getSigner(settings, accountId);
+  const response = await sendTransaction({ owner: accountId, items, how, at }).executeWithSigner(signer);
   return response.transactionId.toString();
 }
 
