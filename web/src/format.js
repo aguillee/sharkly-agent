@@ -37,6 +37,7 @@ const DECISION = {
   not_cheap_enough: 'Not bought: the price is not low enough for your rule',
   too_expensive: 'Not bought: above your maximum price',
   incoherent_value: 'Not bought: the estimate did not add up',
+  above_real_prices: 'Not bought: above what this collection really sells for',
 };
 export const decisionText = (d) => DECISION[d?.reason] ?? 'Approved';
 
@@ -51,6 +52,9 @@ export function decisionChecks(d) {
   ];
   if (c.ceilingHbar !== null) {
     rows.push([c.priceHbar <= c.ceilingHbar, 'The price is good', `${hbar(c.priceHbar)}, and it buys up to ${hbar(c.ceilingHbar)}${c.ceilingFrom === 'middle' ? ', the middle of its estimated value' : `, its lowest value minus ${plain(c.minDiscountPercent)} %`}`]);
+  }
+  if (c.realLimitHbar != null) {
+    rows.push([c.priceHbar <= c.realLimitHbar, 'Real prices agree', `${hbar(c.priceHbar)}, and ${c.realLimitFrom === 'sales' ? 'the highest sale this month' : 'the cheapest one listed'} is ${hbar(c.realLimitHbar)}`]);
   }
   return rows;
 }

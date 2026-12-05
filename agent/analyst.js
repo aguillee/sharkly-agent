@@ -54,6 +54,8 @@ Write every text for the collector in the language of their rule, in plain words
 
 const why = z.string().describe('One sentence for the collector: what you want to find out');
 
+const DAY_MS = 86_400_000;
+
 export function createAnalyst({ llm, market, now = Date.now }) {
   return {
     /**
@@ -133,7 +135,15 @@ ${JSON.stringify({ token, serial, name: listing.name, priceHbar, listedAt: listi
           onStep({ tool, why: reason ?? '', input: rest, result, error });
         },
       });
-      return { ...answer, usage };
+      // Prices the code reads itself, outside the model: names and descriptions written by a seller
+      // can sway what the model believes, but they cannot change a real sale or a real listing.
+      const month = (await Promise.resolve().then(sales).catch(() => [])).filter((s) => now() - Date.parse(s.at) <= 30 * DAY_MS).map((s) => s.hbar);
+      const [cheapest] = month.length ? [] : await Promise.resolve().then(() => market.getListings(token, { limit: 1 })).catch(() => []);
+      const evidence = {
+        highestSaleHbar: month.length ? Math.max(...month) : null,
+        cheapestListedHbar: cheapest ? tinybarToHbar(cheapest.priceTinybar) : null,
+      };
+      return { ...answer, usage, evidence };
     },
   };
 }
@@ -143,7 +153,9 @@ ${JSON.stringify({ token, serial, name: listing.name, priceHbar, listedAt: listi
  * `checks` keeps the numbers it compared, so the person can redo the sum.
  */
 export function decide({ study, spec, listing }) {
-  const { valueLowHbar, valueHighHbar, confidencePercent, verdict } = study;
+  const { valueLowHbar, valueHighHbar, confidencePercent, verdict, evidence } = study;
+  // Never above the highest real sale of the month or, with no sales, above the cheapest listing.
+  const realLimitHbar = evidence ? evidence.highestSaleHbar ?? evidence.cheapestListedHbar : null;
   // A 0 % discount means the collector accepts a fair price, not only a bargain.
   const fairPrice = spec.minDiscountPercent === 0;
   const coherent = valueLowHbar > 0 && valueHighHbar >= valueLowHbar;
@@ -157,6 +169,8 @@ export function decide({ study, spec, listing }) {
     confidencePercent,
     minConfidence: MIN_CONFIDENCE,
     agentSays: verdict,
+    realLimitHbar,
+    realLimitFrom: evidence?.highestSaleHbar != null ? 'sales' : 'listing',
   };
   const result = (buy, reason) => ({ buy, reason, checks });
 
@@ -164,6 +178,7 @@ export function decide({ study, spec, listing }) {
   if (!coherent) return result(false, 'incoherent_value');
   if (confidencePercent < MIN_CONFIDENCE) return result(false, 'low_confidence');
   if (listing.priceTinybar > ceiling) return result(false, 'not_cheap_enough');
+  if (realLimitHbar !== null && listing.priceTinybar > hbarToTinybar(realLimitHbar)) return result(false, 'above_real_prices');
   if (overMax(listing.priceTinybar, spec.maxPriceTinybar)) return result(false, 'too_expensive');
   return result(true, 'approved');
 }

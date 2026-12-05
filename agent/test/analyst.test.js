@@ -27,6 +27,15 @@ test('a 0 % discount accepts a fair price, not an inflated one', () => {
   assert.equal(at(96).reason, 'not_cheap_enough');
 });
 
+test('a value inflated by text in the NFT never beats what the collection really sells for', () => {
+  // The model was told the NFT is worth 900; the month's real sales say 80 at most.
+  const fooled = { ...study, valueLowHbar: 900, valueHighHbar: 950, evidence: { highestSaleHbar: 80, cheapestListedHbar: null } };
+  assert.equal(decide({ study: fooled, spec, listing }).reason, 'above_real_prices');
+  const noSales = { ...study, evidence: { highestSaleHbar: null, cheapestListedHbar: 85 } };
+  assert.equal(decide({ study: noSales, spec, listing }).reason, 'above_real_prices');
+  assert.equal(decide({ study: { ...study, evidence: { highestSaleHbar: 95, cheapestListedHbar: null } }, spec, listing }).buy, true);
+});
+
 test('statistics', () => {
   assert.equal(percentile([1, 2, 3, 4], 0.5), 2.5);
   assert.equal(percentile([], 0.5), null);
