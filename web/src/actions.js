@@ -103,13 +103,20 @@ async function saveChat() {
 }
 
 /** Opens a saved chat where it was left, with the same context for Sharkly. */
+/** Something in this chat went through: it stays to read, and the next thing starts a new chat. */
+async function closeChat(id = state.composer.chatId) {
+  if (!id) return;
+  await post(`/chats/${id}/close`).catch(() => {});
+  if (state.composer.chatId === id) state.composer.closed = true;
+}
+
 export async function openChat(id, { quiet = false } = {}) {
   try {
     const chat = await get(`/chats/${id}`);
     // A draft that was confirmed or replaced since is not offered again.
     const saved = chat.draft?.order ?? null;
     const live = saved && (await get(`/orders/${saved.id}`).catch(() => null))?.order?.status === 'draft';
-    state.composer = { ...emptyComposer(), chatId: chat.id, conversation: chat.conversation, draft: live ? saved : null, mode: live ? chat.draft.mode : null };
+    state.composer = { ...emptyComposer(), chatId: chat.id, conversation: chat.conversation, draft: live ? saved : null, mode: live ? chat.draft.mode : null, closed: Boolean(chat.closed) };
     remember(chat.id);
     if (!quiet) go('chat');
   } catch (err) {
@@ -229,7 +236,7 @@ export async function loadNfts() {
 
 /** Signs the sale the chat proposed without leaving the chat, and remembers on the message that it is done. */
 export const sellFromChat = (sale) =>
-  sellNft(sale, sale.action ?? 'list', sale.priceHbar, () => { sale.done = true; saveChat(); });
+  sellNft(sale, sale.action ?? 'list', sale.priceHbar, () => { sale.done = true; saveChat().then(() => closeChat()); });
 
 /** Several sales from one message, one after another. It stops at the first one that fails or is left unsigned. */
 export const sellAllFromChat = (sales) =>
@@ -255,6 +262,7 @@ export const sellAllFromChat = (sales) =>
       await saveChat();
     }
     await saveChat();
+    await closeChat();
     const listed = left.filter((x) => x.action !== 'unlist').length;
     state.notice = { kind: 'ok', text: listed ? `${listed} for sale on SentX. They stay in your wallet until someone buys them.` : `${left.length} no longer for sale.` };
     state.nfts = null;
@@ -313,6 +321,7 @@ export const sendFromChat = (cards) =>
         later && `${later} scheduled on Hedera`,
       ].filter(Boolean).join(', ') + '.',
     };
+    await closeChat();
     state.nfts = null;
   });
 
@@ -423,11 +432,13 @@ export async function send(text) {
   try {
     const sent = c.conversation.map(({ role, text: words, images: pictures }) => ({ role, text: words, ...(pictures ? { images: pictures } : {}) }));
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const result = await post('/orders/interpret', { conversation: sent, timeZone });
+    c.chatId ??= crypto.randomUUID();
+    const result = await post('/orders/interpret', { conversation: sent, timeZone, chatId: c.chatId });
     // The server sends the lookups without times; the ones seen live carry them.
     const steps = (result.steps ?? []).map((x, i) => ({ ...x, ms: c.steps[i]?.ms }));
     c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [], steps, thoughtMs: Date.now() - c.since, choices: result.choices, suggested: result.suggested, reasoning: result.reasoning ?? [], sales: result.status === 'sell' ? result.sales ?? [] : null, sends: result.status === 'send' ? result.sends ?? [] : null });
     if (Number.isFinite(result.aiShare)) state.me.aiShare = result.aiShare;
+    if (result.charged) c.charged = result.charged;
     c.draft = result.status === 'ready' ? result.order : null;
     c.mode = c.draft?.spec.mode ?? null;
     await saveChat();
@@ -488,6 +499,7 @@ async function startDraft() {
     // The chat stays saved, without the order it already turned into.
     state.composer.draft = null;
     await saveChat();
+    await closeChat();
     remember(null);
     state.composer = emptyComposer();
     await refreshOrders();

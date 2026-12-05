@@ -282,8 +282,21 @@ function draftPanel(draft) {
   );
 }
 
+const fee = () => state.settings.chatFeeHbar ?? 0;
+
+/** A chat where something went through: it stays to read, and the next thing starts anew. */
+const closedBar = () => h('div', { class: 'compose closed' },
+  h('p', {}, icon('check', 16), 'Done. This chat is closed'),
+  button(fee() && !state.settings.dryRun ? `New chat · ${hbar(fee())}` : 'New chat', () => newChat(), { kind: 'primary', name: 'new-chat' }));
+
+/** Under an empty chat: what starting it costs, and what that HBAR is for. */
+const feeNote = () => fee() > 0 && h('p', { class: 'small fee-note' }, state.settings.dryRun
+  ? `In real mode each new chat costs ${hbar(fee())}, paid to the agent only to cover its running costs. This simulation charges nothing`
+  : `This chat costs ${hbar(fee())}, taken once from your limit and paid to the agent only to cover its running costs: the AI and the Hedera fees`);
+
 function compose() {
   const c = state.composer;
+  if (c.closed) return closedBar();
   const started = c.conversation.length > 0;
   const field = h('textarea', {
     id: 'rule', rows: started ? 1 : 2, maxlength: '1000', 'aria-label': 'Message to Sharkly',
@@ -312,6 +325,7 @@ const welcome = () => [
     h('h1', {}, 'Buy, sell or just ask'),
     h('p', { class: 'lead' }, 'Describe an NFT and the most you would pay, ask to sell one from your wallet, or ask about any collection on SentX'),
     compose(),
+    feeNote(),
     h('ul', { class: 'examples' }, EXAMPLES.map(([title, text]) =>
       h('li', {}, h('button', { type: 'button', onClick: () => send(text) }, h('span', { class: 'small' }, title), text)))),
   ),
@@ -341,7 +355,7 @@ export function chatView() {
       h('div', { class: 'compose-dock' },
         c.replaces && c.draft && h('p', { class: 'small change-note' }, 'You are changing an open order. Switch how it buys here, or write what to change. The old one ends when you confirm'),
         compose(),
-        h('div', { class: 'compose-foot' }, pulseLine(), !c.busy && button('New chat', () => newChat(), { kind: 'quiet' })))),
+        h('div', { class: 'compose-foot' }, pulseLine(), !c.busy && !c.closed && button(fee() && !state.settings.dryRun ? `New chat · ${hbar(fee())}` : 'New chat', () => newChat(), { kind: 'quiet' })))),
     draft && draftPanel(draft),
   );
 }

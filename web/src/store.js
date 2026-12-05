@@ -32,6 +32,8 @@ export const state = {
 
 export const emptyComposer = (replaces = null, text = '') => ({
   chatId: null, // the saved chat this conversation belongs to
+  closed: false, // something went through here, so it takes no more messages
+  charged: 0, // the HBAR this chat paid the agent when it started
   conversation: [], // { role, text, images?, photos?, steps?, reasoning? }
   draft: null,
   mode: null, // who decides in the draft: direct or study
