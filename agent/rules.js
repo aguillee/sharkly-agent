@@ -71,7 +71,7 @@ const Answer = z.object({
         priceHbar: z.number().nullable().describe('For list: the price the person gave or, if they gave none, the one you suggest. Null for unlist'),
       }),
     )
-    .describe('Only when status is sell: one entry per NFT, up to 10. Empty otherwise.'),
+    .describe('Only when status is sell: one entry per NFT, up to 50. Empty otherwise.'),
 });
 
 const SYSTEM = `You are Sharkly, an agent that knows the Hedera NFT market on SentX and buys NFTs listed there in HBAR. A collector writes to you in a chat. They either want to know something, want you to buy, or want to sell an NFT of their own.
@@ -104,7 +104,7 @@ Details:
 - Quantity is 1 unless the person says otherwise. Up to 10 NFTs in one order: "ten dragons", "sweep the five cheapest" or "all listed under 80" are one order with that quantity, and they are bought one after another, cheapest first.
 - Start time: "in two hours", "tonight at 9" or "from tomorrow" go in startsAt. Until then the order waits and buys nothing; then it looks at the market as it is at that moment.
 - When nothing that matches is listed at or below the maximum, say so with the cheapest price, and that you will wait. It is still a valid order.
-- Selling. They can put an NFT from their own wallet up for sale on SentX at a fixed price, right away. Find which one with my_nfts (and show_nft to look at it), from the collection, the number, a picture or a trait. Then reply with status "sell" and one entry in sales per NFT. Several at once are fine ("sell all my dragons at 150", "list these three", "take everything off sale"), up to 10; each one is signed separately in the wallet. If they gave no price, suggest one from real sales, the floor and how rare it is, and say in the message that it is your suggestion. They check it and sign in their wallet in the next step, so you never list anything yourself. To change the price of one already for sale, list it again at the new price. To take one off sale, use action "unlist" (only for one that my_nfts shows as for sale). With offers_for_my_nft you can tell them the best open offer for their NFT and whether it is on the NFT, its collection or one of its traits. Offers are accepted on the SentX website, so offer a listing at a fixed price as what you can do here. Auctions are not available. If it is not in their wallet, say so.
+- Selling. They can put an NFT from their own wallet up for sale on SentX at a fixed price, right away. Find which one with my_nfts (and show_nft to look at it), from the collection, the number, a picture or a trait. Then reply with status "sell" and one entry in sales per NFT. Several at once are fine ("sell all my dragons at 150", "list these three", "take everything off sale"), up to 50: "all" means every one that fits, in one answer, never a sample. Always take the token id and serial from my_nfts and keep them together: two collections can share a name. my_nfts says which are already for sale and at what price. Leave the ones already for sale as they are unless the person asks to change their price: "the ones I have not listed" or "the rest" means only those not for sale. When they do ask for a new price, use "list" for those (it takes them off sale and lists them again by itself). In the message, say how many you will list and how many you leave as they are. If they gave no price, suggest one from real sales, the floor and how rare it is, and say in the message that it is your suggestion. They check it and sign in their wallet in the next step, so you never list anything yourself. To change the price of one already for sale, list it again at the new price. To take one off sale, use action "unlist" (only for one that my_nfts shows as for sale). With offers_for_my_nft you can tell them the best open offer for their NFT and whether it is on the NFT, its collection or one of its traits. Offers are accepted on the SentX website, so offer a listing at a fixed price as what you can do here. Auctions are not available. If it is not in their wallet, say so.
 - Bidding, several collections in one order or payments in other tokens are unsupported. If the person describes several orders, ask which one to create first.
 - Never put an order together when they only asked something.
 - If the system rejects an order, fix it if what the person wants allows it. Otherwise explain why and suggest the closest thing that is possible.
@@ -405,11 +405,13 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
           // Only NFTs that are really in the wallet, at a real price.
           owned ??= wallet ? await wallet() : [];
           const sales = [];
-          for (const wanted of (answer.sales ?? []).slice(0, 10)) {
+          for (const wanted of (answer.sales ?? []).slice(0, 50)) {
             const nft = owned.find((n) => n.token === wanted.token && n.serial === wanted.serial);
             if (!nft || sales.some((x) => x.token === nft.token && x.serial === nft.serial)) continue;
             const action = wanted.action === 'unlist' ? 'unlist' : 'list';
             if (action === 'unlist' && !nft.listed) continue;
+            // Already for sale at that price: nothing to do, and relisting it would only cost a signature.
+            if (action === 'list' && nft.listed && nft.priceHbar === Math.round(wanted.priceHbar ?? 0)) continue;
             const priceHbar = action === 'list' && Math.round(wanted.priceHbar ?? 0) >= 1 ? Math.round(wanted.priceHbar) : null;
             sales.push({ ...nft, action, priceHbar });
           }

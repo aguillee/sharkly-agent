@@ -226,3 +226,14 @@ test('an order can have no maximum price, and then nothing is too expensive for 
   assert.equal(quickReject(spec, { token: order.token, serial: 1, priceTinybar: hbarToTinybar(5000) }, NOW), null);
   await assert.rejects(build().validate({ ...order, maxPriceHbar: 0 }), /above zero/);
 });
+
+test('an NFT already for sale at the same price is left as it is', async () => {
+  const wallet = async () => [
+    { token: '0.0.7235629', serial: 1079, collection: 'Hashly Dragons', listed: true, priceHbar: 150 },
+    { token: '0.0.7235629', serial: 1081, collection: 'Hashly Dragons', listed: false, priceHbar: null },
+  ];
+  const one = (serial) => ({ token: '0.0.7235629', serial, action: 'list', priceHbar: 150 });
+  const result = await build({ answer: { status: 'sell', message: 'ok', reasoning: [], photos: [], order: null, sales: [one(1079), one(1081)] } })
+    .interpret([{ role: 'user', text: 'lista a 150 los que no tengo listados' }], { wallet });
+  assert.deepEqual(result.sales.map((x) => x.serial), [1081]);
+});
