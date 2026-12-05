@@ -17,6 +17,7 @@ export const state = {
   nfts: null, // what is in the wallet, in collections that trade on SentX
   nftInfo: {}, // name and picture of each NFT, filled in one by one
   selling: null, // "token/serial" open to sell
+  sellPrice: null, // the price agreed in the chat, if it came from there
   notice: null,
   busy: null,
 };

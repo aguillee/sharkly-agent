@@ -1,4 +1,4 @@
-import { attach, confirmDraft, newChat, send, suggest } from './actions.js';
+import { attach, confirmDraft, newChat, sellFromChat, send, suggest } from './actions.js';
 import { date, readable } from './format.js';
 import { photoSrc, pictureFiles } from './photos.js';
 import { render, state } from './store.js';
@@ -26,8 +26,25 @@ function message(m, last, index) {
       h('p', { class: 'says' }, m.text),
       shown.length > 0 && h('div', { class: `shown n${shown.length}` }, shown.map((p) =>
         h('figure', {}, spotlight(p.image, p.trait, readable(p.label), 640), h('figcaption', {}, readable(p.label))))),
+      m.sale && saleCard(m.sale),
       (m.reasoning?.length > 0 || m.steps?.length > 0) && foldable(`turn-${index}`, 'How it worked this out', understanding(m)),
     ));
+}
+
+function saleCard(sale) {
+  const unlist = sale.action === 'unlist';
+  const status = sale.done ? (unlist ? 'No longer for sale' : `For sale on SentX at ${hbar(sale.priceHbar)}`)
+    : sale.listed ? `For sale now${sale.floor ? `, floor ${hbar(sale.floor)}` : ''}` : sale.floor ? `Floor ${hbar(sale.floor)}` : 'Not for sale yet';
+  const label = unlist ? 'Take it off sale' : `Sell it for ${hbar(sale.priceHbar)}`;
+  return h('div', { class: 'sale-card' },
+    picture(sale.cover, '', 240),
+    h('div', {},
+      h('p', {}, `${sale.collection} #${sale.serial}`),
+      h('p', { class: 'small' }, status),
+      !sale.done && (unlist || sale.priceHbar)
+        ? button(label, () => sellFromChat(sale), { kind: 'primary', name: unlist ? 'unsell' : 'sell' })
+        : !sale.done && h('p', { class: 'small' }, 'Tell me the price and I will prepare it'),
+      !sale.done && h('p', { class: 'small' }, 'Your wallet asks you to sign, and the NFT stays with you until someone buys it')));
 }
 
 const thinking = (c) =>

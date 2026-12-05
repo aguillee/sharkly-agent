@@ -12,7 +12,7 @@ const priceLine = (n) => (n.listed ? (n.priceHbar ? `For sale at ${hbar(n.priceH
 
 function sellPanel(n) {
   const info = state.nftInfo[nftKey(n)] ?? {};
-  const start = n.priceHbar ?? n.floor ?? '';
+  const start = state.sellPrice ?? n.priceHbar ?? n.floor ?? '';
   const input = h('input', { id: 'sell-price', type: 'number', min: '1', step: '1', inputMode: 'numeric', 'aria-label': 'Price in HBAR', value: String(start) });
   const submit = (e) => {
     e.preventDefault();

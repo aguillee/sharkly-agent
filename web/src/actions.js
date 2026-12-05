@@ -139,7 +139,13 @@ export async function loadNfts() {
   }
 }
 
+/** From the chat: the NFT open to sell, at the price Sharkly and the person agreed on. */
+/** Signs the sale the chat proposed without leaving the chat, and remembers on the message that it is done. */
+export const sellFromChat = (sale) =>
+  sellNft(sale, sale.action ?? 'list', sale.priceHbar, () => { sale.done = true; });
+
 export function openNft(n) {
+  state.sellPrice = null;
   state.selling = state.selling === nftKey(n) ? null : nftKey(n);
   state.notice = null;
   render();
@@ -147,7 +153,7 @@ export function openNft(n) {
 }
 
 /** Lists the NFT on SentX at this price, or takes it down. The wallet signs, and SentX hears once Hedera shows it. */
-export const sellNft = (n, action, priceHbar) =>
+export const sellNft = (n, action, priceHbar, done) =>
   act(action === 'list' ? 'sell' : 'unsell', async () => {
     const prepared = await post('/listings', { action, token: n.token, serial: n.serial, priceHbar });
     let txId = null;
@@ -158,7 +164,9 @@ export const sellNft = (n, action, priceHbar) =>
     await post(`/listings/${prepared.id}/confirm`, { txId });
     const name = `${n.collection} #${n.serial}`;
     state.notice = { kind: 'ok', text: action === 'list' ? `${name} is for sale on SentX at ${hbar(priceHbar)}. It stays in your wallet until someone buys it.` : `${name} is no longer for sale.` };
-    state.nfts = (await get('/my-nfts')).nfts;
+    done?.();
+    if (state.view === 'nfts') state.nfts = (await get('/my-nfts')).nfts;
+    else state.nfts = null;
   });
 
 export const stopEverything = () =>
@@ -215,7 +223,7 @@ export async function send(text) {
   try {
     const sent = c.conversation.map(({ role, text: words, images: pictures }) => ({ role, text: words, ...(pictures ? { images: pictures } : {}) }));
     const result = await post('/orders/interpret', { conversation: sent });
-    c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [], steps: result.steps ?? [], reasoning: result.reasoning ?? [] });
+    c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [], steps: result.steps ?? [], reasoning: result.reasoning ?? [], sale: result.status === 'sell' ? result.sale : null });
     c.draft = result.status === 'ready' ? result.order : null;
     c.mode = c.draft?.spec.mode ?? null;
   } catch (err) {

@@ -456,3 +456,6 @@ details[open] > summary { margin-bottom: 8px; }
 .wallet-nfts li.selected .shelf-name { text-decoration: underline; }
 .wallet-nfts .for-sale { color: var(--text); }
 @media (max-width: 760px) { .sell { grid-template-columns: 1fr; gap: 24px; } }
+.sale-card { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; align-items: center; max-width: 440px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.sale-card .picture { width: 96px; height: 96px; border-radius: 8px; }
+.sale-card > div { display: grid; gap: 6px; justify-items: start; }
