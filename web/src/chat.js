@@ -11,7 +11,22 @@ const EXAMPLES = [
   ['Just ask', 'What are Hashly Dragons really selling for this month?'],
 ];
 
-const avatar = (thinking) => h('span', { class: thinking ? 'avatar thinking' : 'avatar' }, h('img', { src: '/sharkly-icon.png', alt: '', width: 32, height: 32 }));
+// While Sharkly works, its fin sails over a small wave instead of a spinner.
+const SAILING = `<svg viewBox="0 0 28 28" aria-hidden="true">
+  <defs><linearGradient id="fin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cb6ff"/><stop offset="0.55" stop-color="#1784f2"/><stop offset="1" stop-color="#0b62cf"/></linearGradient></defs>
+  <g class="fin"><path d="M4.5 19.2C9.5 18 14.6 12.6 20.4 5.2c.3-.4.9-.2.8.3-.9 5.2-.4 10.3 3.2 13.7z" fill="url(#fin)"/><path d="M10.4 15.6c2.8-2 5.4-5 8-8.3" stroke="#fff" stroke-opacity=".7" stroke-width="1" stroke-linecap="round" fill="none"/></g>
+  <g class="wave"><path d="M-14 19c2.3 0 2.3-1.6 4.7-1.6s2.3 1.6 4.7 1.6 2.3-1.6 4.7-1.6 2.3 1.6 4.7 1.6 2.3-1.6 4.7-1.6 2.3 1.6 4.7 1.6 2.3-1.6 4.7-1.6 2.3 1.6 4.7 1.6 2.3-1.6 4.7-1.6 2.3 1.6 4.7 1.6V28h-42z" fill="#8fd0ff" fill-opacity=".55"/></g>
+  <g class="wave back"><path d="M-14 20.5c2.3 0 2.3-1.3 4.7-1.3s2.3 1.3 4.7 1.3 2.3-1.3 4.7-1.3 2.3 1.3 4.7 1.3 2.3-1.3 4.7-1.3 2.3 1.3 4.7 1.3 2.3-1.3 4.7-1.3 2.3 1.3 4.7 1.3 2.3-1.3 4.7-1.3 2.3 1.3 4.7 1.3V28h-42z" fill="#3fa2f5" fill-opacity=".45"/></g>
+</svg>`;
+
+function sailing() {
+  const tile = h('span', { class: 'sailing' });
+  tile.innerHTML = SAILING;
+  return tile;
+}
+
+const avatar = (thinking) => h('span', { class: thinking ? 'avatar thinking' : 'avatar' },
+  thinking ? sailing() : h('img', { src: '/sharkly-icon.png', alt: '', width: 32, height: 32 }));
 
 function message(m, last, index) {
   // With an order on screen, its own card already shows these.
