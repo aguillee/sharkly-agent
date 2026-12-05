@@ -14,6 +14,7 @@ export const MAX_SENDS = 50;
 export const MAX_SCHEDULE_DAYS = 61;
 const DAY_MS = 86_400_000;
 const ACCOUNT = /^0\.0\.\d+$/;
+const TX_ID = /^0\.0\.\d+@\d+\.\d+$/;
 
 /** Hedera takes a memo of 100 bytes at most, so a longer one is cut on a whole character. */
 export function memoOf(text) {
@@ -98,7 +99,7 @@ export function createSends({ mirror, audit, wait = (ms) => new Promise((r) => s
    * holds what really happened.
    */
   async function record(accountId, { txId, how, items, at, scheduleId, memo }) {
-    if (!String(txId ?? '').startsWith(`${accountId}@`)) throw new SendError('That transaction is not from your wallet.');
+    if (!TX_ID.test(String(txId ?? '')) || !txId.startsWith(`${accountId}@`)) throw new SendError('That transaction is not from your wallet.');
     if (!['transfer', 'airdrop', 'scheduled'].includes(how)) throw new SendError('Unknown way to send.');
     const list = (Array.isArray(items) ? items : []).slice(0, 10).filter((x) => ACCOUNT.test(x?.token) && Number.isInteger(x?.serial) && ACCOUNT.test(x?.to));
     if (!list.length) throw new SendError('Nothing to write down.');

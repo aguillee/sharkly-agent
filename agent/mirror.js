@@ -24,7 +24,11 @@ export function createMirror({ baseUrl, fetchImpl = fetch }) {
   }
 
   /** "0.0.5@1700000000.000000001" becomes "0.0.5-1700000000-000000001". */
-  const mirrorTxId = (id) => id.replace('@', '-').replace(/\.(\d+)$/, '-$1');
+  const mirrorTxId = (id) => {
+    // Only a real transaction id, so a crafted one cannot point the lookup at another path.
+    if (!/^0\.0\.\d+@\d+\.\d+$/.test(String(id))) throw new MirrorError('That is not a Hedera transaction id.');
+    return id.replace('@', '-').replace(/\.(\d+)$/, '-$1');
+  };
 
   return {
     getAccount: (accountId) => get(`accounts/${accountId}?transactions=false`),
