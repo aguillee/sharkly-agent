@@ -143,8 +143,9 @@ cannot and several NFTs of one collection go up, the wallet signs one approval f
 ### No fixed limits, only your allowance
 
 The server sets no maximum per purchase or per day unless whoever runs it chooses to. The allowance you sign in
-your wallet is the limit, and Hedera enforces it. If you say the price does not matter, the order has no maximum
-price and the panel tells you, calmly, what the cheapest one costs now so you can make sure. When the allowance is
+your wallet is the limit, and Hedera enforces it. If you say the price does not matter, the order buys at today's
+prices: when you confirm, it takes the cheapest one that fits now, adds 25%, and never pays more, so a listing at a
+hundred times the floor is never bought by surprise. If nothing that fits is for sale, Sharkly asks for a maximum. When the allowance is
 short, the start button raises it in your wallet and starts the order in the same press.
 
 ### Sending NFTs

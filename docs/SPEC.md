@@ -89,7 +89,7 @@ fees, KYC or frozen by default, paused or deleted tokens, and ERC-721 collection
 
 - The allowance is the main limit. A server may also set a maximum per purchase and per user
   and day (`MAX_HBAR_PER_PURCHASE`, `MAX_HBAR_PER_USER_DAY`); none is set by default.
-- An order with no maximum price buys the cheapest at that moment, and the panel shows that price first.
+- An order with no maximum price is capped when confirmed at the cheapest fitting price then plus 25%, and the panel shows that cap first.
 - Maximum price, quantity and end date of the confirmed order.
 - The allowance itself, enforced by Hedera.
 - Maximum AI studies per user and day.
