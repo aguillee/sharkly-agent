@@ -392,7 +392,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
       : null;
     if (replaced) {
       // A changed order carries what the old one already bought, so "buy 3" stays 3 in all.
-      const { n } = db.get(`SELECT COUNT(*) n FROM purchases WHERE order_id = ? AND state NOT IN ('failed','refunded')`, replaced.id);
+      const { n } = db.get(`SELECT COUNT(*) n FROM purchases WHERE order_id = ? AND state NOT IN ('failed','refunded','created')`, replaced.id);
       spec.alreadyBought = n + (JSON.parse(replaced.spec_json).alreadyBought ?? 0);
       if (spec.alreadyBought >= spec.quantity) throw new HttpError(409, `That order already bought ${spec.alreadyBought}, as many as this one asks for. Raise the quantity to buy more.`);
     }

@@ -148,6 +148,26 @@ test('an unknown outcome waits for the mirror node and never repeats a payment',
   }
 });
 
+test('a stop or a paused order before the pull moves no money at all', async () => {
+  for (const sql of ['UPDATE users SET stopped = 1', `UPDATE orders SET status = 'paused'`]) {
+    const s = setup();
+    const id = s.start();
+    s.db.run(sql);
+    assert.equal((await s.purchases.run(id)).state, 'failed');
+    assert.deepEqual(s.sent, []);
+  }
+});
+
+test('a network hiccup before the pull is tried again instead of giving the NFT up', async () => {
+  const s = setup();
+  let fails = 1;
+  s.deps.market.getListingOf = async () => { if (fails-- > 0) throw new Error('timeout'); return { priceTinybar: PRICE, seller: '0.0.50' }; };
+  const id = s.start();
+  assert.equal((await s.purchases.run(id)).state, 'created');
+  s.advance(60_000);
+  assert.equal((await s.purchases.run(id)).state, 'delivered');
+});
+
 test('stopping the agent between the pull and the sale refunds the money', async () => {
   const s = setup();
   s.outcomes.pull = null;

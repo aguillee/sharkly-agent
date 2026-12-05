@@ -24,6 +24,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const marks = (list) => list.map(() => '?').join(',');
 
+/** Network errors before any money moves are tried again this many times. */
+const CREATED_TRIES = 3;
+
 export function createPurchases({ db, chain, mirror, market, audit, config, now = Date.now, wait = sleep }) {
   const get = (id) => db.get('SELECT * FROM purchases WHERE id = ?', id);
   const memo = (p) => `Sharkly ${p.id.slice(0, 8)}`;
@@ -116,7 +119,15 @@ export function createPurchases({ db, chain, mirror, market, audit, config, now 
   async function step(p) {
     const common = { user: p.account_id, token: p.token, serial: p.serial, priceTinybar: p.price_tb, memo: memo(p) };
     switch (p.state) {
-      case 'created':
+      case 'created': {
+        // Stop, pause or cancel before the money moves: nothing to pull back, no fees.
+        const order = db.get('SELECT status FROM orders WHERE id = ?', p.order_id);
+        if (stopped(p) || ['paused', 'cancelled'].includes(order?.status)) {
+          move(p, 'failed', { error: 'STOPPED_BEFORE_PAYING' });
+          log(p, 'purchase_failed', { reason: 'stopped', moneyMoved: false });
+          return true;
+        }
+        if (!retryDue(p)) return false;
         // Associating costs a little; doing it before touching the user's money
         // means a failure here costs them nothing.
         try {
@@ -129,12 +140,18 @@ export function createPurchases({ db, chain, mirror, market, audit, config, now 
             return true;
           }
         } catch (err) {
+          // A network hiccup is tried again a few times before the NFT is given up.
+          if (p.attempts < CREATED_TRIES) {
+            move(p, 'created', { error: err.message, attempts: p.attempts + 1 });
+            return false;
+          }
           move(p, 'failed', { error: err.message });
           log(p, 'purchase_failed', { reason: err.message, moneyMoved: false });
           return true;
         }
         await send(p, 'pulling', 'pull_tx', () => chain.preparePull(common));
         return true;
+      }
 
       case 'funded':
         if (stopped(p)) {
