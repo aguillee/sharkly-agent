@@ -107,6 +107,14 @@ CREATE TABLE IF NOT EXISTS pictures (
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS public_record (
+  key         TEXT PRIMARY KEY,
+  purchase_id TEXT NOT NULL,
+  message     TEXT NOT NULL,
+  hcs_tx      TEXT,
+  hcs_seq     INTEGER,
+  created_at  INTEGER NOT NULL
+);
 `;
 
 export function openDb(path) {

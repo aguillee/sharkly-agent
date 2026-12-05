@@ -139,9 +139,9 @@ export function createChain({ config, mirror, sentx }) {
       return true;
     },
 
-    async createTopic() {
+    async createTopic(memo = 'Sharkly v2 encrypted agent log') {
       const { receipt } = await executeNow(
-        new TopicCreateTransaction().setTopicMemo('Sharkly v2 encrypted agent log').setSubmitKey(key.publicKey),
+        new TopicCreateTransaction().setTopicMemo(memo).setSubmitKey(key.publicKey),
       );
       return receipt.topicId.toString();
     },

@@ -27,7 +27,7 @@ const SCAN_SHOWN = 6;
 const DISCARDED = ['too_expensive', 'not_hbar', 'traits_do_not_match', 'not_rare_enough', 'unknown_traits'];
 const DISCARDED_PER_DAY = 100;
 
-export function createEngine({ db, market, analyst, purchases, audit, watch, bus, config, now = Date.now }) {
+export function createEngine({ db, market, analyst, purchases, audit, ledger, watch, bus, config, now = Date.now }) {
   const seen = new Map();
   const queues = new Map();
   const forSale = new Map(); // token -> Map(serial -> price), as of the last look
@@ -408,6 +408,7 @@ export function createEngine({ db, market, analyst, purchases, audit, watch, bus
     }
     await listings;
     await audit.publishPending().catch((err) => console.error(`[audit] ${err.message}`));
+    await ledger?.publishPending().catch((err) => console.error(`[public record] ${err.message}`));
   }
 
   return {
