@@ -118,7 +118,7 @@ function draftPanel(draft) {
       associate && h('p', { class: 'small' }, `Your wallet is not associated with ${spec.collection} yet, and Hedera needs that to deliver the NFT. The button asks your wallet for it first`),
       short && !poor
         ? button(`${associate ? 'Associate, approve' : 'Approve'} ${hbar(raiseTo)} and start`, () => approveAndConfirm(raiseTo), { kind: 'primary wide', name: 'confirm' })
-        : button(associate ? `Associate ${spec.collection} and start` : 'Confirm and start', confirmDraft, { kind: 'primary wide', name: 'confirm' }),
+        : button(associate ? `Associate ${spec.collection} and start` : state.composer.replaces ? 'Save the changes' : 'Confirm and start', confirmDraft, { kind: 'primary wide', name: 'confirm' }),
       h('p', { class: 'small' }, spec.startsAt ? `It starts ${time(spec.startsAt)} and works until ${date(spec.expiresAt)}, also with this page closed` : `It works until ${date(spec.expiresAt)}, also with this page closed`),
     ),
   );
@@ -180,7 +180,9 @@ export function chatView() {
         h('div', { class: 'talk-inner' },
           c.conversation.map((m, i) => message(m, i === c.conversation.length - 1, i)),
           c.busy && thinking(c))),
-      h('div', { class: 'compose-dock' }, compose(),
+      h('div', { class: 'compose-dock' },
+        c.replaces && c.draft && h('p', { class: 'small change-note' }, 'You are changing an open order. Switch how it buys here, or write what to change. The old one ends when you confirm'),
+        compose(),
         h('div', { class: 'compose-foot' }, pulseLine(), !c.busy && button('New chat', () => newChat(), { kind: 'quiet' })))),
     draft && draftPanel(draft),
   );

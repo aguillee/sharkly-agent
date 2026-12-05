@@ -57,6 +57,22 @@ export async function openOrder(id) {
   go('order');
 }
 
+/**
+ * Changing an order goes back to the chat where it was agreed, with the order as it stands
+ * ready to adjust. Confirming the new one ends the old one.
+ */
+export const changeOrder = (order) =>
+  act('change', async () => {
+    const { order: draft } = await post(`/orders/${order.id}/redraft`);
+    if (order.chatId) await openChat(order.chatId, { quiet: true });
+    if (state.composer.chatId !== order.chatId || !order.chatId) {
+      state.composer = { ...emptyComposer(), conversation: [{ role: 'user', text: order.rule }] };
+    }
+    Object.assign(state.composer, { draft, mode: draft.spec.mode, replaces: order.id });
+    await saveChat();
+    go('chat');
+  });
+
 export function newChat(replaces = null, text = '') {
   state.composer = emptyComposer(replaces, text);
   remember(null);
@@ -399,7 +415,7 @@ async function associateIfNeeded() {
 
 async function startDraft() {
     const { draft, mode, replaces } = state.composer;
-    const { order } = await post(`/orders/${draft.id}/confirm`, { mode, ...(replaces ? { replaces } : {}) });
+    const { order } = await post(`/orders/${draft.id}/confirm`, { mode, chatId: state.composer.chatId, ...(replaces ? { replaces } : {}) });
     // The chat stays saved, without the order it already turned into.
     state.composer.draft = null;
     await saveChat();

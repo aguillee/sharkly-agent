@@ -129,6 +129,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
       rule: o.rule_text,
       spec: { ...spec, maxPriceHbar: maxToHbar(maxPriceTinybar) },
       canBuyDirectly: canBuyDirectly(spec),
+      chatId: o.chat_id ?? null,
       createdAt: o.created_at,
       confirmedAt: o.confirmed_at,
       market: o.market_json ? JSON.parse(o.market_json) : null,
@@ -371,7 +372,8 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
       if (n >= config.limits.activeOrdersPerUser) {
         throw new HttpError(409, `You can have ${config.limits.activeOrdersPerUser} open orders. Cancel one first.`);
       }
-      db.run(`UPDATE orders SET status = 'active', confirmed_at = ?, spec_json = ? WHERE id = ?`, now(), JSON.stringify({ ...spec, mode }), order.id);
+      const chatId = typeof req.body?.chatId === 'string' ? req.body.chatId.slice(0, 64) : null;
+      db.run(`UPDATE orders SET status = 'active', confirmed_at = ?, spec_json = ?, chat_id = COALESCE(?, chat_id) WHERE id = ?`, now(), JSON.stringify({ ...spec, mode }), chatId, order.id);
     });
     if (replaced) record(replaced, 'order_cancelled', { replacedBy: order.id });
     const view = viewOrder(ownOrder(req));
@@ -380,6 +382,30 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     // The agent associates the collection now, so a purchase hours later does not wait for it.
     chain?.ensureAssociated(spec.token).catch((err) => record(order, 'association_failed', { reason: err.message }));
     res.json({ order: view });
+  });
+
+  /** To change an order: a draft with the same conditions, in the chat where it was agreed. */
+  api.post('/orders/:id/redraft', async (req, res) => {
+    const old = ownOrder(req);
+    if (!['active', 'paused'].includes(old.status)) throw new HttpError(409, 'Only an open order can be changed.');
+    const id = randomUUID();
+    db.run(`DELETE FROM orders WHERE account_id = ? AND status = 'draft'`, req.accountId);
+    db.insert('orders', {
+      id,
+      account_id: req.accountId,
+      status: 'draft',
+      rule_text: old.rule_text,
+      spec_json: old.spec_json,
+      token: old.token,
+      created_at: now(),
+      expires_at: old.expires_at,
+      chat_id: old.chat_id,
+    });
+    const order = viewOrder(db.get('SELECT * FROM orders WHERE id = ?', id));
+    const spec = JSON.parse(old.spec_json);
+    order.costHbar = await costOf(spec);
+    order.needsAssociation = !(await mirror.canReceive(req.accountId, spec.token).catch(() => true));
+    res.json({ order });
   });
 
   const transitions = {

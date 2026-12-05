@@ -1,4 +1,4 @@
-import { deleteOrder, newChat, openDialog, orderAction } from './actions.js';
+import { changeOrder, deleteOrder, openDialog, orderAction } from './actions.js';
 import { ago, decisionChecks, decisionText, discardChecks, discardText, eventText, hbar, nftName, plain, PURCHASE, scanText, time, TOOLS, WAITING } from './format.js';
 import { marketNow } from './live.js';
 import { state } from './store.js';
@@ -103,7 +103,7 @@ function sheet(order) {
     h('div', { class: hunting && !trait ? 'sheet-cover scanning' : 'sheet-cover' }, spotlight(image, trait, titleOf(spec), 800)),
     live && h('div', { class: 'row' },
       order.status === 'active' ? button('Pause', () => orderAction(order, 'pause'), { name: 'pause', iconName: 'pause' }) : button('Resume', () => orderAction(order, 'resume'), { kind: 'primary', name: 'resume', iconName: 'play' }),
-      button('Change', () => newChat(order.id, order.rule), { iconName: 'pencil' }),
+      button('Change', () => changeOrder(order), { name: 'change', iconName: 'pencil' }),
       button('Cancel', () => orderAction(order, 'cancel'), { kind: 'quiet', name: 'cancel' })),
     !live && h('div', { class: 'row' }, button('Delete from my list', () => deleteOrder(order), { name: 'delete', iconName: 'trash' })),
     facts(spec),

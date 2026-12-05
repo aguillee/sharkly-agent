@@ -149,6 +149,22 @@ test('changing a rule replaces the order, and the number of open orders is limit
   assert.equal((await call(`/orders/${first.id}`)).body.order.status, 'cancelled');
 });
 
+test('changing an order goes back to its chat with the same conditions, and saving it ends the old one', async (t) => {
+  const { session } = await setup(t);
+  const call = session('0.0.42');
+  const { order } = (await call('/orders/interpret', say('x'))).body;
+  const confirmed = (await call(`/orders/${order.id}/confirm`, { chatId: 'chat-1' })).body.order;
+  assert.equal(confirmed.chatId, 'chat-1');
+  const { order: draft } = (await call(`/orders/${order.id}/redraft`, {})).body;
+  assert.equal(draft.status, 'draft');
+  assert.equal(draft.chatId, 'chat-1');
+  assert.deepEqual(draft.spec, confirmed.spec);
+  assert.equal((await session('0.0.43')(`/orders/${order.id}/redraft`, {})).status, 404);
+  assert.equal((await call(`/orders/${draft.id}/confirm`, { replaces: order.id, chatId: 'chat-1' })).status, 200);
+  assert.equal((await call(`/orders/${order.id}`)).body.order.status, 'cancelled');
+  assert.equal((await call(`/orders/${order.id}/redraft`, {})).status, 409);
+});
+
 test('pause, resume and the emergency stop', async (t) => {
   const { db, session } = await setup(t);
   const call = session('0.0.42');

@@ -155,6 +155,7 @@ export function openDb(path) {
   addColumn('purchases', 'tries', 'INTEGER NOT NULL DEFAULT 1');
   addColumn('chats', 'named', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('listings', 'skip', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('orders', 'chat_id', 'TEXT');
 
   const cache = new Map();
   const prepare = (sql) => {
