@@ -234,6 +234,16 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
 
   api.use(session);
 
+  // The agent's own HBAR, which pays every purchase before the allowance pays it back.
+  // Read at most every 15 seconds, however many people have the page open.
+  let agentHbar = { at: 0, value: null };
+  async function agentBalance() {
+    if (now() - agentHbar.at < 15_000) return agentHbar.value;
+    const tinybar = await Promise.resolve().then(() => mirror.getBalanceTinybar(config.agentAccountId)).catch(() => null);
+    agentHbar = { at: now(), value: tinybar === null ? agentHbar.value : tinybarToHbar(tinybar) };
+    return agentHbar.value;
+  }
+
   api.get('/me', async (req, res) => {
     const user = getUser(req.accountId);
     let allowance = null;
@@ -262,6 +272,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
       topicId: user.topic_id,
       allowance,
       aiShare: spend.share(req.accountId),
+      agentHbar: await agentBalance(),
       lastVisit: {
         at: since,
         studied: count(`SELECT COUNT(*) n FROM studies WHERE account_id = ? AND created_at > ? AND status = 'done' AND verdict != 'match'`),

@@ -3,7 +3,7 @@ import { balanceHbar, limitText } from './account.js';
 import { dayBars } from './live.js';
 import { statusOf } from './order.js';
 import { render, state } from './store.js';
-import { button, coverOf, h, hbar, icon, iconButton, picture, titleOf } from './ui.js';
+import { button, coverOf, explorer, h, hbar, icon, iconButton, picture, titleOf } from './ui.js';
 
 const brand = () => h('span', { class: 'brand' }, h('img', { src: '/sharkly-icon.png', alt: '', width: 32, height: 32 }), 'Sharkly');
 
@@ -106,6 +106,14 @@ function sideLists() {
       open && h('ul', {}, done.map(finishedItem))]);
 }
 
+/** The agent's own HBAR, always in sight: it pays each purchase and gets it back from the allowance. */
+function agentLine() {
+  const value = state.me?.agentHbar;
+  if (!Number.isFinite(value)) return null;
+  return h('a', { class: 'side-agent', href: explorer('account', state.settings.agentAccountId), target: '_blank', rel: 'noopener', title: 'The agent pays each purchase with its own HBAR and takes it back through your allowance' },
+    h('span', {}, 'Agent wallet'), h('span', { class: 'small' }, hbar(value)));
+}
+
 /** How much of today's AI the person has used, filling as they chat and as orders study. */
 function aiLine() {
   const share = state.me?.aiShare;
@@ -132,6 +140,7 @@ export function sidebar() {
       icon('chat'), view !== 'chat' && state.composer.conversation.length ? 'Back to the chat' : 'New chat'),
     sideLists(),
     h('div', { class: 'side-end' },
+      agentLine(),
       aiLine(),
       h('button', { type: 'button', ...current(view === 'nfts'), onClick: () => go('nfts') }, icon('image'), h('span', { class: 'side-end-text' }, 'Your NFTs')),
       h('div', { class: 'side-wallet' },
@@ -141,7 +150,8 @@ export function sidebar() {
 }
 
 /** On a phone: a thin bar above and the sections below. */
-export const phoneTop = () => h('header', { class: 'phone-top' }, brand(), state.settings.dryRun && h('span', { class: 'small' }, 'Simulation'), stopButton());
+export const phoneTop = () => h('header', { class: 'phone-top' }, brand(), state.settings.dryRun && h('span', { class: 'small' }, 'Simulation'),
+  Number.isFinite(state.me?.agentHbar) && h('span', { class: 'small phone-agent' }, `Agent ${hbar(state.me.agentHbar)}`), stopButton());
 
 export function phoneTabs() {
   const tab = (view, iconName, text, onClick = () => go(view)) => h('button', { type: 'button', ...current(state.view === view), onClick }, icon(iconName), text);
