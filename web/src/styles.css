@@ -453,6 +453,19 @@ details[open] > summary { margin-bottom: 8px; }
 .sell-picture .picture { aspect-ratio: 1; height: auto; border-radius: 8px; }
 .sell-form { display: grid; gap: 16px; align-content: start; }
 .sell-form input { width: 160px; }
+.sell-label { margin-top: 8px; font-size: 15px; font-weight: 500; }
+.offers { display: grid; gap: 10px; }
+.offers ul { display: grid; max-width: 420px; border: 1px solid var(--line); border-radius: 12px; }
+.offers li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 14px; }
+.offers li + li { border-top: 1px solid var(--line); }
+.offers .offer-price { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nft-tools { display: flex; align-items: center; gap: 16px; margin-top: 32px; }
+.nft-search { width: min(360px, 100%); }
+.collection-group { margin-top: 40px; }
+.collection-head { display: flex; align-items: baseline; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.collection-head h2 { font-size: 18px; font-weight: 500; text-wrap: balance; }
+[hidden] { display: none !important; }
+@media (max-width: 760px) { .nft-tools { flex-direction: column; align-items: stretch; gap: 8px; } }
 .wallet-nfts li.selected .shelf-name { text-decoration: underline; }
 .wallet-nfts .for-sale { color: var(--text); }
 @media (max-width: 760px) { .sell { grid-template-columns: 1fr; gap: 24px; } }

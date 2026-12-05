@@ -139,7 +139,6 @@ export async function loadNfts() {
   }
 }
 
-/** From the chat: the NFT open to sell, at the price Sharkly and the person agreed on. */
 /** Signs the sale the chat proposed without leaving the chat, and remembers on the message that it is done. */
 export const sellFromChat = (sale) =>
   sellNft(sale, sale.action ?? 'list', sale.priceHbar, () => { sale.done = true; });
@@ -150,6 +149,13 @@ export function openNft(n) {
   state.notice = null;
   render();
   document.getElementById('sell-price')?.focus();
+  const key = nftKey(n);
+  if (state.selling === key && !(key in state.nftOffers)) {
+    get(`/offers?token=${n.token}&serial=${n.serial}`)
+      .then((r) => { state.nftOffers[key] = r.offers; })
+      .catch(() => { state.nftOffers[key] = null; })
+      .finally(() => { if (state.view === 'nfts' && state.selling === key) render(); });
+  }
 }
 
 /** Lists the NFT on SentX at this price, or takes it down. The wallet signs, and SentX hears once Hedera shows it. */
