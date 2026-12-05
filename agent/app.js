@@ -573,7 +573,8 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
 
   /** After a change in the allowance, orders that were waiting for it look again. */
   api.post('/allowance/changed', (req, res) => {
-    db.run(`UPDATE orders SET scanned = 1 WHERE account_id = ? AND status = 'active' AND status_note = 'allowance_too_low'`, req.accountId);
+    // The wait for allowance ends now; the next look shows it again only if it is still short.
+    db.run(`UPDATE orders SET scanned = 1, status_note = NULL WHERE account_id = ? AND status = 'active' AND status_note = 'allowance_too_low'`, req.accountId);
     res.json({ ok: true });
   });
 

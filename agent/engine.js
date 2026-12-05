@@ -279,8 +279,6 @@ export function createEngine({ db, market, analyst, purchases, audit, ledger, wa
     if (spec.startsAt && now() < spec.startsAt) return;
     const firstTime = !order.scanned;
     db.run('UPDATE orders SET scanned = ? WHERE id = ?', now(), orderId);
-    // Each look starts clean: a wait from before (allowance, a limit) shows again only if it still holds.
-    setNote(order, null);
 
     const [trait] = spec.traits;
     const lists = spec.serials?.length
