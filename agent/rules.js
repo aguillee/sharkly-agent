@@ -7,6 +7,7 @@ import { explainLookup } from './explain.js';
 import { hbarToTinybar, tinybarToHbar } from './hbar.js';
 import { loadImage } from './images.js';
 import { saleFigures, traitMarket } from './research.js';
+import { planSends } from './sends.js';
 import { findTraits, similarTraits } from './traits.js';
 
 const DAY_MS = 86_400_000;
@@ -29,7 +30,7 @@ const Photo = z.object({
 });
 
 const Answer = z.object({
-  status: z.enum(['ready', 'question', 'answer', 'sell', 'unsupported']),
+  status: z.enum(['ready', 'question', 'answer', 'sell', 'send', 'unsupported']),
   message: z
     .string()
     .describe('For the user, in their language. ready: one or two sentences saying what you will look for. sell: which NFT of theirs you will put up for sale and at what price, and why that price if you suggested it. question: the single question you need answered. answer: what they wanted to know. unsupported: why, and what is possible instead.'),
@@ -76,6 +77,17 @@ const Answer = z.object({
       }),
     )
     .describe('Only when status is sell: one entry per NFT, up to 50. Empty otherwise.'),
+  sends: z
+    .array(
+      z.object({
+        token: z.string().describe('Token id of the collection of the NFT to send'),
+        serial: z.number().int(),
+        to: z.string().describe('The Hedera account that receives it, e.g. 0.0.12345'),
+        airdrop: z.boolean().describe('True only when the person asks for an airdrop; the code switches to one by itself when the receiver cannot take it now'),
+        at: z.string().describe('When to send it, as an ISO date and time with offset worked out from the current time, or an empty string to send it now'),
+      }),
+    )
+    .describe('Only when status is send: one entry per NFT, up to 50. Empty otherwise.'),
 });
 
 const SYSTEM = `You are Sharkly, an agent that knows the Hedera NFT market on SentX and buys NFTs listed there in HBAR. A collector writes to you in a chat. They either want to know something, want you to buy, or want to sell an NFT of their own.
@@ -113,6 +125,7 @@ Details:
 - Bidding, several collections in one order or payments in other tokens are unsupported. If the person describes several orders, ask which one to create first.
 - Never put an order together when they only asked something.
 - If the system rejects an order, fix it if what the person wants allows it. Otherwise explain why and suggest the closest thing that is possible.
+- Sending. They can send NFTs from their own wallet to another Hedera account: "send these 10 to 0.0.X", "airdrop my dragon 1079 to 0.0.X", "send it to 0.0.X on the 20th at noon". Find them with my_nfts, always keeping the token id and the serial together, and reply with status "send" and one entry in sends per NFT, up to 50, all of them when they say all. The receiver must be an account id like 0.0.12345; if they give a name or an EVM address, ask for the account id. If they did not say airdrop, leave airdrop false: the next step checks the receiver and, if it has not associated the collection, offers to send it as an airdrop that the receiver accepts in their wallet. With a date it becomes a Hedera scheduled transfer that runs by itself on that day, up to 61 days ahead; it only works if the receiver already has the collection associated. In the message say what goes to whom and when, and that they sign it in their wallet in the next step. You never send anything yourself.
 - People will ask for things this list does not mention. Do exactly what they asked, not something close to it: work out the steps and put them together from your tools and the fields you have (quantity up to 10, specific numbers, traits, rarity, a discount, a start time, an end date, preferences, several sales at once, any question the tools can answer). Look things up first with the tools when you need to learn something to do it. If a request has several parts, do all of them in one answer. Use "unsupported" only when it needs something that does not exist on SentX or Hedera for an agent (accepting offers, auctions, moving money anywhere else), say exactly which part that is, and do every other part.
 
 Pictures: the show tools return a picture id. Put in "photos" the ones the person should see with your message, so they can confirm at a glance that it is what they mean. When a picture is there for one trait, name that trait: the page darkens everything else in it, so it is clear that you mean the trait and not that NFT.
@@ -347,7 +360,7 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
      * @param activity  returns what Sharkly is doing for this person
      * @returns { status, message, steps, reasoning, photos: [{ label, image, focus }], spec?, rule? }
      */
-    async interpret(conversation, { onStep = () => {}, activity, wallet, timeZone } = {}) {
+    async interpret(conversation, { onStep = () => {}, activity, wallet, timeZone, accountId = null } = {}) {
       const today = new Date(now()).toISOString().slice(0, 10);
       const zone = validZone(timeZone);
       const clock = zone
@@ -428,6 +441,13 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
             return reply({ ...answer, status: inWallet ? 'answer' : 'unsupported', message: inWallet ? 'That NFT is not for sale right now, so there is nothing to take off.' : 'I did not find that NFT in your wallet.' });
           }
           return reply(answer, { sales });
+        }
+        if (answer.status === 'send') {
+          owned ??= wallet ? await wallet() : [];
+          const wanted = (answer.sends ?? []).map((w) => ({ ...w, how: w.airdrop ? 'airdrop' : 'transfer', at: w.at || null }));
+          const sends = await planSends({ mirror, owned, accountId, wanted, now: now() });
+          if (!sends.length) return reply({ ...answer, status: 'unsupported', message: 'I did not find those NFTs in your wallet.' });
+          return reply(answer, { sends });
         }
         if (answer.status !== 'ready') return reply(answer);
         try {

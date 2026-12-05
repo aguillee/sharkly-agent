@@ -51,7 +51,7 @@ function limiter(max, windowMs) {
   };
 }
 
-export function createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, chats, market, mirror, chain, config, bus, pictures, traitShapes, now = Date.now }) {
+export function createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, sends, chats, market, mirror, chain, config, bus, pictures, traitShapes, now = Date.now }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
@@ -315,6 +315,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
       onStep: (step) => bus.emit('reading', { accountId: req.accountId, ...step }),
       activity: () => activityOf(req.accountId),
       wallet: listings && (() => listings.mine(req.accountId)),
+      accountId: req.accountId,
       timeZone: req.body.timeZone,
     });
     // Finding the shape of a trait takes a while, so it starts before the page asks for it.
@@ -501,6 +502,12 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     const { action = 'list', token, serial, priceHbar } = req.body ?? {};
     if (!['list', 'unlist'].includes(action)) return res.status(400).json({ error: 'Unknown action.' });
     res.json(await listings.prepare(req.accountId, { action, token: String(token ?? ''), serial: Number(serial), priceHbar: Number(priceHbar) }));
+  });
+
+  /** A send the wallet signed: written down once Hedera shows it went through. */
+  api.post('/sends/record', async (req, res) => {
+    if (!sends) return res.status(404).json({ error: 'Sending is not available here.' });
+    res.json(await sends.record(req.accountId, req.body ?? {}));
   });
 
   /** Whether the wallet can receive NFTs of this collection, after it signs the association. */

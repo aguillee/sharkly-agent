@@ -20,6 +20,7 @@ import { createMarket } from './market.js';
 import { createMirror } from './mirror.js';
 import { createPurchases } from './purchases.js';
 import { createRules } from './rules.js';
+import { createSends } from './sends.js';
 import { createWatch } from './watch.js';
 import { createPictures, loadImage } from './images.js';
 import { createShowcase } from './showcase.js';
