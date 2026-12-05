@@ -829,3 +829,5 @@ blockquote { font-size: 15px; line-height: 23px; }
   .connect-foot { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .connect-overlay, .connect, .connect-wallet.busy svg { animation: none; } }
+.side-rename { width: 100%; padding: 7px 10px; border: 1px solid rgb(11 111 224 / 35%); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; font-size: 14px; outline: none; box-shadow: 0 0 0 3px rgb(23 132 242 / 14%); }
+

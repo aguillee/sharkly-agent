@@ -1,4 +1,4 @@
-import { del, get, post, put } from './api.js';
+import { del, get, patch, post, put } from './api.js';
 import { hbar, nftName } from './format.js';
 import { readPhoto } from './photos.js';
 import { emptyComposer, render, state } from './store.js';
@@ -109,6 +109,20 @@ export const deleteChat = (id) =>
     state.chats = state.chats.filter((x) => x.id !== id);
     if (state.composer.chatId === id) newChat();
   });
+
+/** Saves the name the person gave a chat in the side. Null leaves it as it was. */
+export async function renameChat(id, title) {
+  if (state.renamingChat !== id) return;
+  state.renamingChat = null;
+  const chat = state.chats.find((x) => x.id === id);
+  if (title !== null && chat && title.trim() !== chat.title) {
+    chat.title = title.trim() || chat.title;
+    render();
+    const saved = await patch(`/chats/${id}`, { title }).catch(() => null);
+    if (saved) chat.title = saved.title;
+  }
+  render();
+}
 
 export function openDialog(id) {
   state.study = id;

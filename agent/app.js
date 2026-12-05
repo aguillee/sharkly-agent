@@ -464,6 +464,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
   api.get('/chats/:id', (req, res) => res.json(chats.get(req.accountId, req.params.id)));
   api.put('/chats/:id', express.json({ limit: '9mb' }), (req, res) => res.json(chats.save(req.accountId, req.params.id, req.body ?? {})));
   api.delete('/chats/:id', (req, res) => res.json({ deleted: chats.remove(req.accountId, req.params.id) }));
+  api.patch('/chats/:id', (req, res) => res.json(chats.rename(req.accountId, req.params.id, req.body?.title)));
 
   api.post('/listings', async (req, res) => {
     const { action = 'list', token, serial, priceHbar } = req.body ?? {};

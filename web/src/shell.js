@@ -1,4 +1,4 @@
-import { deleteChat, deleteOrder, go, newChat, openChat, openOrder, pulse, startAgain, stopEverything } from './actions.js';
+import { deleteChat, deleteOrder, go, newChat, openChat, openOrder, pulse, renameChat, startAgain, stopEverything } from './actions.js';
 import { balanceHbar, limitText } from './account.js';
 import { dayBars } from './live.js';
 import { statusOf } from './order.js';
@@ -46,7 +46,15 @@ function chatItem(c) {
     return h('li', { class: 'deleting' }, h('p', {}, 'Delete this chat?'),
       h('div', { class: 'row' }, button('Delete', () => deleteChat(c.id), { kind: 'stop', name: 'delete-chat' }), button('Keep', () => { state.deletingChat = null; render(); }, { kind: 'quiet' })));
   }
-  return h('li', {}, h('button', { type: 'button', class: `side-chat${open ? ' selected' : ''}`, 'aria-current': open ? 'page' : null, onClick: () => openChat(c.id) },
+  if (state.renamingChat === c.id) {
+    const input = h('input', { class: 'side-rename', value: c.title, 'aria-label': 'Name of this chat', maxLength: 80,
+      onKeydown: (e) => { if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') { input.dataset.cancel = '1'; input.blur(); } },
+      onBlur: () => renameChat(c.id, input.dataset.cancel ? null : input.value) });
+    requestAnimationFrame(() => { input.focus(); input.select(); });
+    return h('li', {}, input);
+  }
+  return h('li', {}, h('button', { type: 'button', class: `side-chat${open ? ' selected' : ''}`, 'aria-current': open ? 'page' : null, title: 'Double-click to rename',
+    onClick: () => openChat(c.id), onDblclick: () => { state.renamingChat = c.id; render(); } },
     h('span', { class: 'side-chat-title' }, c.title), h('span', { class: 'small' }, when(c.updatedAt))),
     iconButton('trash', `Delete ${c.title}`, () => { state.deletingChat = c.id; render(); }));
 }

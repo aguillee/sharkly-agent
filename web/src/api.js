@@ -25,3 +25,4 @@ export const get = (path) => request(path);
 export const post = (path, body = {}) => request(path, body);
 export const put = (path, body = {}) => request(path, body, 'PUT');
 export const del = (path) => request(path, undefined, 'DELETE');
+export const patch = (path, body = {}) => request(path, body, 'PATCH');

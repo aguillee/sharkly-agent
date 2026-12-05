@@ -16,6 +16,7 @@ export const state = {
   deleting: null, // id of the order about to be deleted
   chats: [], // saved conversations, latest first: { id, title, updatedAt }
   deletingChat: null, // id of the chat about to be deleted
+  renamingChat: null, // id of the chat being renamed
   nftFolded: new Set(), // collections folded in Your NFTs
   nftQuery: '', // what the person typed in the search of Your NFTs
   nfts: null, // what is in the wallet, in collections that trade on SentX

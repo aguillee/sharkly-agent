@@ -35,3 +35,15 @@ test('the title is the first thing the person wrote, kept short', () => {
   assert.equal(titleOf([{ role: 'user', text: '' , images: ['a'] }]), 'A photo');
   assert.equal(titleOf([{ role: 'user', text: 'a'.repeat(80) }]).length, 58);
 });
+
+test('a chat keeps the name the person gave it, and an empty name goes back to the first message', () => {
+  const db = openDb(':memory:');
+  const chats = createChats({ db });
+  const id = '11111111-2222-3333-4444-555555555555';
+  chats.save('0.0.1', id, { conversation: [{ role: 'user', text: 'floor of dragons' }] });
+  assert.equal(chats.rename('0.0.1', id, '  Dragones  ').title, 'Dragones');
+  chats.save('0.0.1', id, { conversation: [{ role: 'user', text: 'floor of dragons' }, { role: 'assistant', text: '145' }, { role: 'user', text: 'ok' }] });
+  assert.equal(chats.list('0.0.1')[0].title, 'Dragones');
+  assert.throws(() => chats.rename('0.0.2', id, 'x'), /not here/);
+  assert.equal(chats.rename('0.0.1', id, '').title, 'floor of dragons');
+});
