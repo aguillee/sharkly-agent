@@ -29,10 +29,10 @@ const Photo = z.object({
 });
 
 const Answer = z.object({
-  status: z.enum(['ready', 'question', 'answer', 'unsupported']),
+  status: z.enum(['ready', 'question', 'answer', 'sell', 'unsupported']),
   message: z
     .string()
-    .describe('For the user, in their language. ready: one or two sentences saying what you will look for. question: the single question you need answered. answer: what they wanted to know. unsupported: why, and what is possible instead.'),
+    .describe('For the user, in their language. ready: one or two sentences saying what you will look for. sell: which NFT of theirs you will put up for sale and at what price, and why that price if you suggested it. question: the single question you need answered. answer: what they wanted to know. unsupported: why, and what is possible instead.'),
   reasoning: z.array(z.string()).describe('How you got there, as 2 to 5 short steps in the language of the user: what you noticed in the words or the picture, what you compared it with, what you ruled out and why, what you assumed'),
   photos: z.array(Photo).describe('Pictures the user should see with the message, at most 4. Empty when none helps.'),
   order: z
@@ -58,9 +58,18 @@ const Answer = z.object({
     })
     .nullable()
     .describe('Only when status is ready'),
+  sale: z
+    .object({
+      token: z.string().describe('Token id of the collection of the NFT to sell'),
+      serial: z.number().int(),
+      action: z.enum(['list', 'unlist']).describe('list: put it up for sale or change its price. unlist: take it off sale'),
+      priceHbar: z.number().nullable().describe('For list: the price the person gave or, if they gave none, the one you suggest. Null for unlist'),
+    })
+    .nullable()
+    .describe('Only when status is sell'),
 });
 
-const SYSTEM = `You are Sharkly, an agent that knows the Hedera NFT market on SentX and buys NFTs listed there in HBAR. A collector writes to you in a chat. They either want to know something or want you to buy.
+const SYSTEM = `You are Sharkly, an agent that knows the Hedera NFT market on SentX and buys NFTs listed there in HBAR. A collector writes to you in a chat. They either want to know something, want you to buy, or want to sell an NFT of their own.
 
 Questions. When they ask for information (prices, sales, traits, rarity, what a collection is like, how two NFTs compare, what you are doing for them, how you work), look it up and reply with status "answer" and no order. Give the figure or the conclusion first and then what supports it, in short plain paragraphs, usually under 100 words unless they want detail. Tell apart what sellers ask from what has really been paid, give dates for old sales and say when there is little data. You can say what you think of a price and why, but not promise that anything will go up. Never turn a question into an order by yourself. If they later say "buy it", use what was said before. With my_activity you can see their orders, what you studied for them and whether you are watching the market.
 
@@ -89,7 +98,8 @@ Details:
 - Dates: work out "before Christmas", "this week" or "in a month" from today's date.
 - Quantity is 1 unless the person says otherwise.
 - When nothing that matches is listed at or below the maximum, say so with the cheapest price, and that you will wait. It is still a valid order.
-- Selling, bidding, several collections in one order or payments in other tokens are unsupported. If the person describes several orders, ask which one to create first.
+- Selling. They can put an NFT from their own wallet up for sale on SentX at a fixed price, right away. Find which one with my_nfts (and show_nft to look at it), from the collection, the number, a picture or a trait. Then reply with status "sell" and the sale. If they gave no price, suggest one from real sales, the floor and how rare it is, and say in the message that it is your suggestion. They check it and sign in their wallet in the next step, so you never list anything yourself. To change the price of one already for sale, list it again at the new price. To take one off sale, use action "unlist" (only for one that my_nfts shows as for sale). Accepting offers and auctions are not possible yet: offer a fixed price instead. If it is not in their wallet, say so.
+- Bidding, several collections in one order or payments in other tokens are unsupported. If the person describes several orders, ask which one to create first.
 - Never put an order together when they only asked something.
 - If the system rejects an order, fix it if what the person wants allows it. Otherwise explain why and suggest the closest thing that is possible.
 
@@ -295,7 +305,7 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
      * @param activity  returns what Sharkly is doing for this person
      * @returns { status, message, steps, reasoning, photos: [{ label, image, focus }], spec?, rule? }
      */
-    async interpret(conversation, { onStep = () => {}, activity } = {}) {
+    async interpret(conversation, { onStep = () => {}, activity, wallet } = {}) {
       const today = new Date(now()).toISOString().slice(0, 10);
       const messages = conversation.map(({ role, text, images = [] }, i) => {
         const words = `${i === 0 ? `Today is ${today}.\n\n` : ''}${text || 'I want something like this picture.'}`;
@@ -317,7 +327,18 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
           run: activity,
         },
       };
-      const run = { system: SYSTEM.replace('POLL_SECONDS', Math.round((config.pollMs ?? 15_000) / 1000)), messages, tools: { ...tools, ...showTools(album), ...mine }, output: Answer, effort: 'high', maxTurns: 20, onCall };
+      let owned = null;
+      const holdings = wallet && {
+        my_nfts: {
+          description: 'The NFTs in the wallet of this person, in collections that trade on SentX: collection, token, serial, the floor of the collection and whether it is already for sale.',
+          input: z.object({}),
+          run: async () => {
+            owned = await wallet();
+            return owned.slice(0, 150).map(({ cover, slug, ...n }) => n);
+          },
+        },
+      };
+      const run = { system: SYSTEM.replace('POLL_SECONDS', Math.round((config.pollMs ?? 15_000) / 1000)), messages, tools: { ...tools, ...showTools(album), ...mine, ...holdings }, output: Answer, effort: 'high', maxTurns: 20, onCall };
       const photosOf = (answer) =>
         [...new Map((answer.photos ?? []).map((p) => [p.id, p])).values()]
           .filter((p) => album.has(p.id))
@@ -337,6 +358,16 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
 
       for (let attempt = 1; ; attempt++) {
         const { answer } = await llm.run(run);
+        if (answer.status === 'sell') {
+          // Only an NFT that is really in the wallet, at a real price.
+          owned ??= wallet ? await wallet() : [];
+          const nft = owned.find((n) => n.token === answer.sale?.token && n.serial === answer.sale?.serial);
+          if (!nft) return reply({ ...answer, status: 'unsupported', message: answer.message || 'That NFT is not in your wallet.' });
+          const action = answer.sale.action === 'unlist' ? 'unlist' : 'list';
+          if (action === 'unlist' && !nft.listed) return reply({ ...answer, status: 'answer', message: answer.message || 'That NFT is not for sale.' });
+          const priceHbar = action === 'list' && Math.round(answer.sale.priceHbar ?? 0) >= 1 ? Math.round(answer.sale.priceHbar) : null;
+          return reply(answer, { sale: { ...nft, action, priceHbar } });
+        }
         if (answer.status !== 'ready') return reply(answer);
         try {
           if (!answer.order) throw new RuleError('The rule could not be turned into an order. Try writing it another way.');
