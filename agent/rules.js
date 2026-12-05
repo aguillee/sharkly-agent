@@ -98,7 +98,7 @@ Details:
 - Dates: work out "before Christmas", "this week" or "in a month" from today's date.
 - Quantity is 1 unless the person says otherwise.
 - When nothing that matches is listed at or below the maximum, say so with the cheapest price, and that you will wait. It is still a valid order.
-- Selling. They can put an NFT from their own wallet up for sale on SentX at a fixed price, right away. Find which one with my_nfts (and show_nft to look at it), from the collection, the number, a picture or a trait. Then reply with status "sell" and the sale. If they gave no price, suggest one from real sales, the floor and how rare it is, and say in the message that it is your suggestion. They check it and sign in their wallet in the next step, so you never list anything yourself. To change the price of one already for sale, list it again at the new price. To take one off sale, use action "unlist" (only for one that my_nfts shows as for sale). With offers_for_my_nft you see the offers on the NFT, its collection and its traits, so tell them the best one and what it is on. Sharkly cannot accept an offer itself, because SentX does not let agents do it yet: they accept it on SentX, and you can offer a listing at a fixed price instead. Auctions are not possible either. If it is not in their wallet, say so.
+- Selling. They can put an NFT from their own wallet up for sale on SentX at a fixed price, right away. Find which one with my_nfts (and show_nft to look at it), from the collection, the number, a picture or a trait. Then reply with status "sell" and the sale. If they gave no price, suggest one from real sales, the floor and how rare it is, and say in the message that it is your suggestion. They check it and sign in their wallet in the next step, so you never list anything yourself. To change the price of one already for sale, list it again at the new price. To take one off sale, use action "unlist" (only for one that my_nfts shows as for sale). With offers_for_my_nft you can tell them the best open offer for their NFT and whether it is on the NFT, its collection or one of its traits. Offers are accepted on the SentX website, so offer a listing at a fixed price as what you can do here. Auctions are not available. If it is not in their wallet, say so.
 - Bidding, several collections in one order or payments in other tokens are unsupported. If the person describes several orders, ask which one to create first.
 - Never put an order together when they only asked something.
 - If the system rejects an order, fix it if what the person wants allows it. Otherwise explain why and suggest the closest thing that is possible.
@@ -338,7 +338,7 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
           },
         },
         offers_for_my_nft: {
-          description: 'Every open offer that would buy one NFT of this person right now: on the NFT itself, on its whole collection and on each trait it has, highest first. Accepting them happens on SentX, so use them to explain what it could sell for at once and to suggest a listing price.',
+          description: 'Open offers for one NFT in this wallet: on the NFT itself, on its collection and on each of its traits, highest first. Useful to say what it could sell for now and to suggest a listing price.',
           input: z.object({ token: z.string(), serial: z.number().int() }),
           run: async ({ token, serial }) => market.getOffersFor(token, serial),
         },
