@@ -127,7 +127,7 @@ export const PURCHASE = {
 
 /** Some collections already write the serial in the name. */
 export const nftName = ({ name, serial }) =>
-  String(name ?? '').includes(`#${serial}`) ? name : [name, `#${serial}`].filter(Boolean).join(' ');
+  String(name ?? '').includes('#') ? name : [name, `#${serial}`].filter(Boolean).join(' ');
 
 /** "camiseta_santuario" reads better as "camiseta santuario". */
 export const readable = (text) => String(text).replace(/_/g, ' ');

@@ -151,6 +151,9 @@ function offsetOf(zone, at) {
   return name === 'GMT' ? '+00:00' : name.replace('GMT', '');
 }
 
+/** Some collections already write a number in the name, so the serial is added only when it is missing. */
+const nameOf = (name, serial) => (String(name ?? '').includes('#') ? name : `${name ?? ''} #${serial}`.trim());
+
 export function createRules({ llm, market, mirror, config, now = Date.now, fetchImage = loadImage }) {
   const tools = {
     search_collections: {
@@ -235,7 +238,7 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
           const pictures = [await add(token, facts.name ?? token, cover)];
           const listings = [];
           for (const [i, { image, ...listing }] of cheapest.entries()) {
-            const picture = i < 2 ? await add(token, `${listing.name ?? ''} #${listing.serial}`.trim(), image) : { id: null };
+            const picture = i < 2 ? await add(token, nameOf(listing.name, listing.serial), image) : { id: null };
             if (picture.block && picture.id !== pictures[0].id) pictures.push(picture);
             listings.push({ ...listing, picture: picture.id });
           }
@@ -249,7 +252,7 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
           const nft = await market.getNft(token, serial);
           if (!nft) return { found: false };
           const { image, ...facts } = nft;
-          const picture = await add(token, `${nft.name ?? ''} #${serial}`.trim(), image);
+          const picture = await add(token, nameOf(nft.name, serial), image);
           return answer({ ...facts, picture: picture.id }, [picture]);
         },
       },
