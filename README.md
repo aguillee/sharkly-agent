@@ -45,15 +45,15 @@ All the rest was built during this event, from 4 December 2026:
 | What it is | A chat that answers about SentX | An agent that works alone, 24 hours a day |
 | Whose wallet | One account, owned by whoever hosts it | Each person's own, with HashPack or another Hedera wallet |
 | Permission to spend | None. The host's key signs each purchase | An HBAR allowance, chosen by the user, enforced by Hedera and scheduled to end by itself |
-| Deciding | The person presses "confirm" every time | One confirmed order. It buys what meets it, or studies each NFT first |
+| Deciding | The person presses "confirm" every time | One confirmed order. It buys what meets it, up to 10 at once, or studies each NFT first, and it can start later ("in two hours") |
 | Delivery | The NFT stays in the host's account | HTS airdrop to the user's wallet |
 | Memory | Lost on reload | Orders, studies, actions and every chat kept, so you can reopen one with the same context |
 | Record | Only the purchase itself | Every thought and action on HCS, encrypted per user |
 | If something fails | Not handled | Saved steps, checks on the mirror node and automatic refund |
 | Asking | Exact names only | Words, typos or photos. It lights the exact shape of the trait it understood |
 | Seeing it work | Nothing happens without you | A live panel with every look at the market, hour by hour, also while you were away |
-| Selling | Not possible | Ask in the chat to sell an NFT of yours, change its price or take it off sale. Your wallet signs and the NFT stays with you until someone buys it |
-| Tests | None | 110 |
+| Selling | Not possible | Ask in the chat to sell one NFT or several of yours, change a price or take them off sale. Your wallet signs each one and the NFT stays with you until someone buys it |
+| Tests | None | 112 |
 
 **Reused from v1:** the SentX client inside [`plugin/`](plugin), the 22-tool Hedera Agent Kit plugin
 and the logo. During the event the plugin only got a build fix and two corrected SentX parameters.
@@ -132,6 +132,14 @@ chat, and one press opens your wallet to sign. SentX prepares the transaction, a
 market account, and Sharkly opens it before your wallet sees it: it refuses anything that is not exactly that NFT,
 that spender and your account as payer. The NFT never leaves your wallet until someone buys it. "Take it off sale"
 works the same way, and the Your NFTs page shows the whole wallet with pictures for those who prefer to look.
+Several at once also work ("sell my two most common dragons at 150"): one card per NFT and a button that asks the
+wallet for each signature in turn.
+
+### Orders that start later
+
+"In two hours buy the cheapest dragon up to 100" becomes an order that waits until then in your own time zone, buys
+nothing before, and then looks at the market as it is at that moment. A Hedera scheduled transaction would not fit,
+because it can only run a transaction signed in advance, and the listing to buy is not known yet.
 
 ### A public record of the agent
 
