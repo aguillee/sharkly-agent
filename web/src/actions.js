@@ -425,6 +425,7 @@ export async function send(text) {
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const result = await post('/orders/interpret', { conversation: sent, timeZone });
     c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [], steps: result.steps ?? [], reasoning: result.reasoning ?? [], sales: result.status === 'sell' ? result.sales ?? [] : null, sends: result.status === 'send' ? result.sends ?? [] : null });
+    if (Number.isFinite(result.aiShare)) state.me.aiShare = result.aiShare;
     c.draft = result.status === 'ready' ? result.order : null;
     c.mode = c.draft?.spec.mode ?? null;
     await saveChat();

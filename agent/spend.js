@@ -36,5 +36,8 @@ export function createSpend({ db, limits, now = Date.now }) {
     },
 
     used,
+
+    /** How much of today's share this account has used, from 0 to 100. */
+    share: (accountId) => Math.min(100, Math.round((100 * used(accountId)) / limits.aiUnitsPerUserDay)),
   };
 }

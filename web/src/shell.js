@@ -100,6 +100,16 @@ function sideLists() {
       open && h('ul', {}, done.map(finishedItem))]);
 }
 
+/** How much of today's AI the person has used, filling as they chat and as orders study. */
+function aiLine() {
+  const share = state.me?.aiShare;
+  if (!Number.isFinite(share)) return null;
+  return h('div', { class: `side-ai${share >= 90 ? ' near' : ''}`, title: 'Your share of the AI for today. It starts again at 00:00 UTC' },
+    h('span', { class: 'side-ai-text' }, h('span', {}, 'AI used today'), h('span', { class: 'small' }, `${share}%`)),
+    h('span', { class: 'side-ai-bar', role: 'progressbar', 'aria-label': 'AI used today', 'aria-valuenow': share, 'aria-valuemin': 0, 'aria-valuemax': 100 },
+      h('span', { style: `width:${Math.max(share, 1)}%` })));
+}
+
 const stopButton = () =>
   state.me.stopped ? button('Start again', startAgain, { kind: 'primary', name: 'start', iconName: 'play' }) : button('Stop everything', stopEverything, { kind: 'stop', name: 'stop', iconName: 'stop' });
 
@@ -116,6 +126,7 @@ export function sidebar() {
       icon('chat'), view !== 'chat' && state.composer.conversation.length ? 'Back to the chat' : 'New chat'),
     sideLists(),
     h('div', { class: 'side-end' },
+      aiLine(),
       h('button', { type: 'button', ...current(view === 'nfts'), onClick: () => go('nfts') }, icon('image'), h('span', { class: 'side-end-text' }, 'Your NFTs')),
       h('button', { type: 'button', ...current(view === 'account'), title: walletLine(), onClick: () => go('account') }, icon('wallet'), h('span', { class: 'side-end-text' }, 'Wallet'), h('span', { class: 'small side-end-meta' }, walletShort())),
       stopButton()));

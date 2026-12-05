@@ -261,6 +261,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
       stopped: Boolean(user.stopped),
       topicId: user.topic_id,
       allowance,
+      aiShare: spend.share(req.accountId),
       lastVisit: {
         at: since,
         studied: count(`SELECT COUNT(*) n FROM studies WHERE account_id = ? AND created_at > ? AND status = 'done' AND verdict != 'match'`),
@@ -329,7 +330,8 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     });
     // Finding the shape of a trait takes a while, so it starts before the page asks for it.
     for (const p of result.photos ?? []) if (p.trait) traitShapes.get(p.trait).catch(() => {});
-    if (result.status !== 'ready') return res.json(result);
+    const aiShare = spend.share(req.accountId);
+    if (result.status !== 'ready') return res.json({ ...result, aiShare });
     const id = randomUUID();
     db.run(`DELETE FROM orders WHERE account_id = ? AND status = 'draft'`, req.accountId);
     db.insert('orders', {
@@ -348,7 +350,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     order.capHbar = result.spec.maxPriceTinybar === null ? maxToHbar(await capOf(result.spec)) : null;
     // Hedera only delivers an NFT to a wallet associated with its collection.
     order.needsAssociation = !(await mirror.canReceive(req.accountId, result.spec.token).catch(() => true));
-    res.json({ status: 'ready', message: result.message, photos: result.photos, steps: result.steps, reasoning: result.reasoning, order });
+    res.json({ status: 'ready', message: result.message, photos: result.photos, steps: result.steps, reasoning: result.reasoning, order, aiShare });
   });
 
   /**
