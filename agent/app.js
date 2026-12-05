@@ -312,6 +312,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
       onStep: (step) => bus.emit('reading', { accountId: req.accountId, ...step }),
       activity: () => activityOf(req.accountId),
       wallet: listings && (() => listings.mine(req.accountId)),
+      timeZone: req.body.timeZone,
     });
     // Finding the shape of a trait takes a while, so it starts before the page asks for it.
     for (const p of result.photos ?? []) if (p.trait) traitShapes.get(p.trait).catch(() => {});

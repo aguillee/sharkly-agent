@@ -275,6 +275,8 @@ export function createEngine({ db, market, analyst, purchases, audit, ledger, wa
     const order = activeOrder(orderId);
     if (!order) return;
     const spec = JSON.parse(order.spec_json);
+    // An order with a start time waits; the first look happens once it is due.
+    if (spec.startsAt && now() < spec.startsAt) return;
     const firstTime = !order.scanned;
     db.run('UPDATE orders SET scanned = ? WHERE id = ?', now(), orderId);
 

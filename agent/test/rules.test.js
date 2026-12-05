@@ -181,20 +181,41 @@ test('the model loop runs tools, reports errors back and validates the answer', 
 
 test('a sale from the chat is only offered for an NFT that is in the wallet', async () => {
   const wallet = async () => [{ token: '0.0.7235629', serial: 1079, collection: 'Hashly Dragons', cover: 'c.png', floor: 145, listed: false, priceHbar: null }];
-  const ask = (sale) => build({ answer: { status: 'sell', message: 'Lo pongo a la venta', reasoning: [], photos: [], order: null, sale } })
+  const ask = (sale) => build({ answer: { status: 'sell', message: 'Lo pongo a la venta', reasoning: [], photos: [], order: null, sales: [sale] } })
     .interpret([{ role: 'user', text: 'vende mi dragón 1079 a 120' }], { wallet });
   const mine = await ask({ token: '0.0.7235629', serial: 1079, priceHbar: 120.4 });
   assert.equal(mine.status, 'sell');
-  assert.deepEqual([mine.sale.collection, mine.sale.serial, mine.sale.priceHbar], ['Hashly Dragons', 1079, 120]);
+  assert.deepEqual([mine.sales[0].collection, mine.sales[0].serial, mine.sales[0].priceHbar], ['Hashly Dragons', 1079, 120]);
   assert.equal((await ask({ token: '0.0.7235629', serial: 5, priceHbar: 120 })).status, 'unsupported');
-  assert.equal((await ask({ token: '0.0.7235629', serial: 1079, priceHbar: 0 })).sale.priceHbar, null);
-  assert.equal(mine.sale.action, 'list');
+  assert.equal((await ask({ token: '0.0.7235629', serial: 1079, priceHbar: 0 })).sales[0].priceHbar, null);
+  assert.equal(mine.sales[0].action, 'list');
   assert.equal((await ask({ token: '0.0.7235629', serial: 1079, action: 'unlist', priceHbar: null })).status, 'answer');
 });
 
 test('taking an NFT off sale from the chat needs one that is for sale', async () => {
   const wallet = async () => [{ token: '0.0.7235629', serial: 1079, collection: 'Hashly Dragons', listed: true, priceHbar: 150 }];
-  const result = await build({ answer: { status: 'sell', message: 'Lo quito', reasoning: [], photos: [], order: null, sale: { token: '0.0.7235629', serial: 1079, action: 'unlist', priceHbar: 90 } } })
+  const result = await build({ answer: { status: 'sell', message: 'Lo quito', reasoning: [], photos: [], order: null, sales: [{ token: '0.0.7235629', serial: 1079, action: 'unlist', priceHbar: 90 }] } })
     .interpret([{ role: 'user', text: 'quita mi dragón de la venta' }], { wallet });
-  assert.deepEqual([result.status, result.sale.action, result.sale.priceHbar], ['sell', 'unlist', null]);
+  assert.deepEqual([result.status, result.sales[0].action, result.sales[0].priceHbar], ['sell', 'unlist', null]);
+});
+
+test('several NFTs can be sold from one message, without repeats', async () => {
+  const wallet = async () => [1079, 1081].map((serial) => ({ token: '0.0.7235629', serial, collection: 'Hashly Dragons', listed: false, priceHbar: null }));
+  const one = (serial) => ({ token: '0.0.7235629', serial, priceHbar: 150 });
+  const result = await build({ answer: { status: 'sell', message: 'Los pongo a 150', reasoning: [], photos: [], order: null, sales: [one(1079), one(1081), one(1079), one(7)] } })
+    .interpret([{ role: 'user', text: 'vende mis dragones 1079 y 1081 a 150' }], { wallet });
+  assert.deepEqual(result.sales.map((x) => [x.serial, x.priceHbar]), [[1079, 150], [1081, 150]]);
+});
+
+test('an order can start later and buys nothing before then', async () => {
+  const { validate } = build();
+  const later = await validate({ ...order, startsAt: '2026-12-04T14:00:00Z' });
+  assert.equal(later.startsAt, NOW + 2 * 3_600_000);
+  assert.equal(later.expiresAt, later.startsAt + 30 * 86_400_000);
+  assert.equal((await validate({ ...order, startsAt: '2026-12-04T12:00:30Z' })).startsAt, null);
+  await assert.rejects(validate({ ...order, startsAt: 'tonight' }), /not a valid/);
+  await assert.rejects(validate({ ...order, startsAt: '2026-12-10T00:00:00Z', expiresOn: '2026-12-08' }), /after the start/);
+  const listing = { token: order.token, serial: 1, priceTinybar: hbarToTinybar(80) };
+  assert.equal(quickReject(later, listing, NOW), 'not_started');
+  assert.equal(quickReject(later, listing, later.startsAt + 1), null);
 });
