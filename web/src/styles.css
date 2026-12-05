@@ -916,5 +916,5 @@ blockquote { font-size: 15px; line-height: 23px; }
 /* Wallet row with its own disconnect button at the end. */
 .side-wallet { display: flex; align-items: center; gap: 2px; }
 .side-wallet > button:first-child { flex: 1; min-width: 0; }
-.side .side-wallet > .icon-button { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border-radius: 8px; color: var(--muted); }
-.side .side-wallet > .icon-button:hover { color: var(--text); background: var(--line); }
+.side .side-wallet > .icon-button { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border-radius: 8px; color: var(--bad); }
+.side .side-wallet > .icon-button:hover { color: var(--bad); background: rgb(185 47 47 / 10%); }
