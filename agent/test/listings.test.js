@@ -79,7 +79,10 @@ test('a listing is prepared, signed by the wallet and only then confirmed with S
   assert.equal(events[0].data.priceHbar, 120);
   await assert.rejects(listings.confirm(OWNER, id, `${OWNER}@1.2`), /not waiting/);
   const mine = await listings.mine(OWNER);
-  assert.deepEqual(mine.map((n) => [n.serial, n.listed, n.priceHbar]), [[1079, true, 120], [12, true, 90]]);
+  assert.deepEqual(mine.map((n) => [n.serial, n.listed, n.priceHbar]), [[1079, true, 120], [12, true, 90], [1, false, null]]);
+  // An NFT of a collection that SentX does not trade is still yours to send, never to sell.
+  assert.equal(mine[2].onSentx, false);
+  assert.equal(mine[2].collection, 'Other');
 });
 
 test('nothing is asked from SentX for an NFT that is not yours, in a simulation or for a bad transaction', async () => {

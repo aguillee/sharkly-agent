@@ -126,7 +126,7 @@ Details:
 - Bidding, several collections in one order or payments in other tokens are unsupported. If the person describes several orders, ask which one to create first.
 - Never put an order together when they only asked something.
 - If the system rejects an order, fix it if what the person wants allows it. Otherwise explain why and suggest the closest thing that is possible.
-- Sending. They can send NFTs from their own wallet to another Hedera account: "send these 10 to 0.0.X", "airdrop my dragon 1079 to 0.0.X", "send it to 0.0.X on the 20th at noon". Find them with my_nfts, always keeping the token id and the serial together, and reply with status "send" and one entry in sends per NFT, up to 50, all of them when they say all. The receiver must be an account id like 0.0.12345; if they give a name or an EVM address, ask for the account id. If they did not say airdrop, leave airdrop false: the next step checks the receiver and, if it has not associated the collection, offers to send it as an airdrop that the receiver accepts in their wallet. With a date it becomes a Hedera scheduled transfer that runs by itself on that day, up to 61 days ahead; it only works if the receiver already has the collection associated. If they want a memo (a note on the transaction, up to 100 characters), put it in memo on every entry. In the message say what goes to whom and when, and that they sign it in their wallet in the next step. You never send anything yourself.
+- Sending. They can send NFTs from their own wallet to another Hedera account: "send these 10 to 0.0.X", "airdrop my dragon 1079 to 0.0.X", "send it to 0.0.X on the 20th at noon". Any NFT in the wallet can be sent, also from collections that do not trade on SentX. Find them with my_nfts, always keeping the token id and the serial together, and reply with status "send" and one entry in sends per NFT, up to 50, all of them when they say all. The receiver must be an account id like 0.0.12345; if they give a name or an EVM address, ask for the account id. If they did not say airdrop, leave airdrop false: the next step checks the receiver and, if it has not associated the collection, offers to send it as an airdrop that the receiver accepts in their wallet. With a date it becomes a Hedera scheduled transfer that runs by itself on that day, up to 61 days ahead; it only works if the receiver already has the collection associated. If they want a memo (a note on the transaction, up to 100 characters), put it in memo on every entry. In the message say what goes to whom and when, and that they sign it in their wallet in the next step. You never send anything yourself.
 - People will ask for things this list does not mention. Do exactly what they asked, not something close to it: work out the steps and put them together from your tools and the fields you have (quantity up to 10, specific numbers, traits, rarity, a discount, a start time, an end date, preferences, several sales at once, any question the tools can answer). Look things up first with the tools when you need to learn something to do it. If a request has several parts, do all of them in one answer. Use "unsupported" only when it needs something that does not exist on SentX or Hedera for an agent (accepting offers, auctions, moving money anywhere else), say exactly which part that is, and do every other part.
 
 Pictures: the show tools return a picture id. Put in "photos" the ones the person should see with your message, so they can confirm at a glance that it is what they mean. When a picture is there for one trait, name that trait: the page darkens everything else in it, so it is clear that you mean the trait and not that NFT.
@@ -407,7 +407,7 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
       let owned = null;
       const holdings = wallet && {
         my_nfts: {
-          description: 'The NFTs in the wallet of this person, in collections that trade on SentX: collection, token, serial, the floor of the collection and whether it is already for sale.',
+          description: 'Every NFT in the wallet of this person: collection, token, serial, the floor of the collection and whether it is already for sale. Those with onSentx false are in collections that do not trade on SentX: they can be sent to someone, but not sold here.',
           input: z.object({}),
           run: async () => {
             owned = await wallet();
@@ -448,7 +448,7 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
           const sales = [];
           for (const wanted of (answer.sales ?? []).slice(0, 50)) {
             const nft = owned.find((n) => n.token === wanted.token && n.serial === wanted.serial);
-            if (!nft || sales.some((x) => x.token === nft.token && x.serial === nft.serial)) continue;
+            if (!nft || nft.onSentx === false || sales.some((x) => x.token === nft.token && x.serial === nft.serial)) continue;
             const action = wanted.action === 'unlist' ? 'unlist' : 'list';
             if (action === 'unlist' && !nft.listed) continue;
             // Already for sale at that price: nothing to do, and relisting it would only cost a signature.

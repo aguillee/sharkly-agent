@@ -91,6 +91,10 @@ export function createListings({ db, sentx, mirror, market, audit, config, now =
   }
 
   /** What is in the wallet, in collections that trade on SentX, with what is listed. */
+  /**
+   * Every NFT in the wallet. Those of collections that do not trade on SentX come with
+   * onSentx false: they can be sent to someone, never sold here.
+   */
   async function mine(accountId) {
     const nfts = await mirror.getAccountNfts(accountId);
     const tokens = [...new Set(nfts.map((n) => n.token))];
@@ -100,6 +104,7 @@ export function createListings({ db, sentx, mirror, market, audit, config, now =
       const collection = await market.getCollection(token);
       if (collection) known.set(token, collection);
       else if (await market.isSupported(token)) known.set(token, { name: (await mirror.getToken(token).catch(() => null))?.name?.trim() || token });
+      else known.set(token, { name: (await mirror.getToken(token).catch(() => null))?.name?.trim() || token, offSentx: true });
     }
     const prices = new Map(
       db.all(`SELECT token, serial, price_tb FROM listings WHERE account_id = ? AND state = 'done' ORDER BY updated_at`, accountId)
@@ -123,6 +128,7 @@ export function createListings({ db, sentx, mirror, market, audit, config, now =
           collection: c?.name ?? n.token, slug: c?.slug ?? null, cover: c?.image ?? null, floor: c?.floor ?? null,
           listed, priceHbar: price ? tinybarToHbar(price) : null,
           collectionApproved: approved.has(n.token),
+          ...(c.offSentx ? { onSentx: false } : {}),
         };
       });
   }

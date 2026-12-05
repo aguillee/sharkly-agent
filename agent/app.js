@@ -528,7 +528,8 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
 
   api.get('/my-nfts', async (req, res) => {
     limitMarket(req.accountId);
-    res.json({ nfts: await listings.mine(req.accountId) });
+    // The page of NFTs is about trading, so it keeps to collections on SentX.
+    res.json({ nfts: (await listings.mine(req.accountId)).filter((n) => n.onSentx !== false) });
   });
 
   /** SentX prepares it and it is inspected here. The wallet signs it next. */
