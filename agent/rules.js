@@ -7,7 +7,7 @@ import { explainLookup } from './explain.js';
 import { hbarToTinybar, tinybarToHbar } from './hbar.js';
 import { loadImage } from './images.js';
 import { saleFigures, traitMarket } from './research.js';
-import { planSends } from './sends.js';
+import { parseInstant, planSends } from './sends.js';
 import { findTraits, similarTraits } from './traits.js';
 
 const DAY_MS = 86_400_000;
@@ -290,8 +290,9 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
 
     let startsAt = null;
     if (order.startsAt) {
-      startsAt = Date.parse(order.startsAt);
+      startsAt = parseInstant(order.startsAt);
       if (!Number.isFinite(startsAt)) throw new RuleError('The start time is not a valid date and time.');
+      if (startsAt < now() - 60_000) throw new RuleError('That start time has already passed.');
       if (startsAt > now() + maxOrderDays * DAY_MS) throw new RuleError(`An order can start within ${maxOrderDays} days at most.`);
       if (startsAt <= now() + 60_000) startsAt = null;
     }
