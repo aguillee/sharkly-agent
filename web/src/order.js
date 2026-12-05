@@ -26,7 +26,7 @@ export function valueScale(price, low, high) {
 export function outcome(s) {
   if (s.purchase?.state === 'delivered') return ['good', 'check', 'Bought'];
   if (s.purchase && !['failed', 'refunded'].includes(s.purchase.state)) return ['busy', 'search', 'Buying'];
-  if (s.purchase) return ['warn', 'x', 'Not bought'];
+  if (s.purchase) return [s.purchase.state === 'refunded' ? 'warn' : '', 'x', 'Not bought'];
   if (s.status === 'running') return ['busy', 'search', 'Studying'];
   if (s.status === 'failed') return ['warn', 'x', 'Will try again'];
   return s.result?.decision?.buy ? ['good', 'check', 'Approved'] : ['', 'x', 'Not bought'];
