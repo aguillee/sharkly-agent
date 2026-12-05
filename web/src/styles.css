@@ -718,7 +718,7 @@ blockquote { font-size: 15px; line-height: 23px; }
   .settings > section { grid-template-columns: 1fr; gap: 12px; }
   .sell { grid-template-columns: 1fr; padding: 14px; }
 }
-@media (max-width: 1240px) {
+@media (min-width: 901px) and (max-width: 1240px) {
   .order-page { grid-template-columns: minmax(0, 1fr) 260px; }
   .seen { grid-template-columns: 56px minmax(0, 1fr) 96px; }
   .moves li { grid-template-columns: 40px minmax(0, 1fr) 88px 104px 64px; }
@@ -882,3 +882,4 @@ blockquote { font-size: 15px; line-height: 23px; }
 .side-end-text { flex: 1; }
 .side-end-meta { font-variant-numeric: tabular-nums; }
 .side-end .button.stop { margin-top: 4px; min-height: 32px; font-size: 12.5px; }
+
