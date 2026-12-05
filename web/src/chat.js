@@ -293,7 +293,7 @@ const closedBar = () => h('div', { class: 'compose closed' },
 /** Under an empty chat: what starting it costs, and what that HBAR is for. */
 const feeNote = () => fee() > 0 && h('p', { class: 'small fee-note' }, state.settings.dryRun
   ? `In real mode each new chat costs ${hbar(fee())}, paid to the agent only to cover its running costs. This simulation charges nothing`
-  : `This chat costs ${hbar(fee())}, paid once to the agent only to cover its running costs: the AI and the Hedera fees. It comes from your limit, or you sign it in your wallet if you have none`);
+  : `This chat costs ${hbar(fee())}, a plain payment you sign once in your wallet. It goes to the agent only to cover its running costs, the AI and the Hedera fees, and never touches your spending limit`);
 
 function compose() {
   const c = state.composer;

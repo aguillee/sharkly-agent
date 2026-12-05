@@ -436,7 +436,7 @@ export async function send(text) {
     const ask = () => post('/orders/interpret', { conversation: sent, timeZone, chatId: c.chatId });
     const result = await ask().catch(async (err) => {
       if (err.code !== 'pay_in_wallet') throw err;
-      // No limit to take the fee from: the wallet pays it as a plain transfer, then Sharkly reads.
+      // The fee of a new chat: a plain transfer signed in the wallet, then Sharkly reads.
       c.paying = true;
       render();
       try {

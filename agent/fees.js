@@ -1,6 +1,7 @@
-// Each new chat costs a small fee, taken once through the person's allowance and paid to
-// the agent, only to cover what it spends running (the AI and the Hedera fees). A chat
-// where something was done closes, so the next thing starts a new chat.
+// Each new chat costs a small fee, a plain transfer the person signs once in their wallet,
+// paid to the agent only to cover what it spends running (the AI and the Hedera fees). It
+// never touches the spending limit. A chat where something was done closes, so the next
+// thing starts a new chat.
 
 import { hbarToTinybar } from './hbar.js';
 
@@ -21,8 +22,8 @@ export function createChatFees({ db, chain, mirror, audit, config, now = Date.no
   const rowOf = (accountId, chatId) => db.get('SELECT * FROM chat_fees WHERE chat_id = ? AND account_id = ?', chatId, accountId);
 
   /**
-   * Called before Sharkly reads a message. The first message of a chat pays the fee; later
-   * ones do not. A closed chat takes no more messages. Returns the HBAR charged now, or 0.
+   * Called before Sharkly reads a message. A chat whose fee is not paid yet asks the wallet
+   * for it; later messages pass. A closed chat takes no more messages.
    */
   async function charge(accountId, chatId) {
     if (!/^[0-9a-f-]{36}$/.test(String(chatId ?? ''))) throw new FeeError('That chat is not valid.', 400);
@@ -37,23 +38,8 @@ export function createChatFees({ db, chain, mirror, audit, config, now = Date.no
         db.insert('chat_fees', { chat_id: chatId, account_id: accountId, tx: null, state: 'simulated', created_at: at });
         return 0;
       }
-      const priceTinybar = hbarToTinybar(feeHbar);
-      const { usable } = await mirror.getAllowance(accountId, config.agentAccountId).catch(() => ({ usable: 0 }));
-      if (usable < priceTinybar) {
-        // Without a limit to take it from, the wallet pays it as a plain transfer.
-        throw new FeeError(`Sign ${feeHbar} HBAR in your wallet to start this chat. It only pays what the agent spends running it.`, 402, 'pay_in_wallet');
-      }
-      const { txId, submit } = await chain.preparePull({ user: accountId, priceTinybar, memo: FEE_MEMO });
-      // Saved before sending, so an answer that never comes is never charged twice.
-      db.insert('chat_fees', { chat_id: chatId, account_id: accountId, tx: txId, state: 'sending', created_at: at });
-      const outcome = await submit();
-      if (outcome !== null && outcome !== 'SUCCESS') {
-        db.run('DELETE FROM chat_fees WHERE chat_id = ?', chatId);
-        throw new FeeError(`Hedera answered ${outcome}, so nothing was charged. Try again in a moment.`, 502);
-      }
-      db.run('UPDATE chat_fees SET state = ? WHERE chat_id = ?', outcome === 'SUCCESS' ? 'paid' : 'unknown', chatId);
-      audit.record({ accountId, type: 'chat_fee', data: { chatId, hbar: feeHbar, tx: txId } });
-      return feeHbar;
+      // Always a plain transfer the person signs in their wallet: the fee never touches the spending limit.
+      throw new FeeError(`Sign ${feeHbar} HBAR in your wallet to start this chat. It only pays what the agent spends running it.`, 402, 'pay_in_wallet');
     } finally {
       busy.delete(chatId);
     }
