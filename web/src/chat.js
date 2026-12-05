@@ -115,7 +115,7 @@ function draftPanel(draft) {
       poor
         ? h('p', { class: 'small warn-text' }, `Your wallet has ${hbar(balance)} and this needs about ${hbar(need)}`)
         : short && h('p', { class: 'small' }, `Your allowance has ${hbar(left)} left. The button raises it to ${hbar(raiseTo)} in your wallet first${state.me.allowance?.endsAt ? '' : ', with two signatures: the allowance and the date it ends'}`),
-      associate && h('p', { class: 'small' }, `Your wallet is not associated with ${spec.collection} yet, and Hedera needs that to deliver the NFT. The button asks your wallet for it first`),
+      associate && h('p', { class: 'small' }, `Your wallet is not associated with ${spec.collection} yet, so the button asks your wallet for it first and the NFT arrives straight away. Without it, it arrives as an airdrop you accept in your wallet`),
       short && !poor
         ? button(`${associate ? 'Associate, approve' : 'Approve'} ${hbar(raiseTo)} and start`, () => approveAndConfirm(raiseTo), { kind: 'primary wide', name: 'confirm' })
         : button(associate ? `Associate ${spec.collection} and start` : state.composer.replaces ? 'Save the changes' : 'Confirm and start', confirmDraft, { kind: 'primary wide', name: 'confirm' }),
