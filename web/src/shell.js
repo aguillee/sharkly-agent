@@ -130,7 +130,7 @@ export function sidebar() {
       h('button', { type: 'button', ...current(view === 'nfts'), onClick: () => go('nfts') }, icon('image'), h('span', { class: 'side-end-text' }, 'Your NFTs')),
       h('div', { class: 'side-wallet' },
         h('button', { type: 'button', ...current(view === 'account'), title: walletLine(), onClick: () => go('account') }, icon('wallet'), h('span', { class: 'side-end-text' }, 'Wallet'), h('span', { class: 'small side-end-meta' }, walletShort())),
-        iconButton('out', 'Disconnect wallet', signOut)),
+        iconButton('x', 'Disconnect wallet', signOut)),
       stopButton()));
 }
 
