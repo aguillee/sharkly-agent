@@ -1,4 +1,4 @@
-import { checkHistory, setAllowance, signOut, startAgain, stopEverything } from './actions.js';
+import { checkHistory, setAllowance, setEnd, signOut, startAgain, stopEverything } from './actions.js';
 import { render, state } from './store.js';
 import { button, explorer, foldable, h, hbar, link, notice } from './ui.js';
 
@@ -33,6 +33,7 @@ function limitSection() {
       h('p', { class: 'figure' }, limitText()),
       !allowance && h('p', { class: 'small' }, 'Hedera is not answering right now. Your limit has not changed.'),
       allowance && allowance.usableHbar < remaining && h('p', { class: 'small' }, `Your balance covers ${hbar(allowance.usableHbar)} of it`),
+      remaining > 0 && endLine(allowance),
       editing
         ? h('form', { class: 'row', onSubmit: submit }, input,
             button('Sign in wallet', null, { type: 'submit', kind: 'primary', name: 'allowance' }),
@@ -40,6 +41,16 @@ function limitSection() {
         : allowance && h('div', { class: 'row' },
             button('Change', () => { state.editLimit = true; render(); document.getElementById('amount')?.select(); }),
             button('Revoke', () => setAllowance(0), { kind: 'quiet', name: 'allowance' }))));
+}
+
+/** When Hedera will set the limit to zero by itself, from a transaction scheduled on the network. */
+function endLine(allowance) {
+  if (allowance.endsAt) {
+    const day = new Date(allowance.endsAt).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' });
+    return h('p', { class: 'small' }, 'Hedera ends it by itself on ', link(explorer('schedule', allowance.endSchedule), day));
+  }
+  return h('p', { class: 'small' }, 'It has no end date. ',
+    button('End it in 30 days', setEnd, { kind: 'quiet inline-button', name: 'end' }));
 }
 
 function recordSection() {

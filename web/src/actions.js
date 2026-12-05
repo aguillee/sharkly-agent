@@ -100,7 +100,28 @@ export const setAllowance = (amount) =>
     await post('/allowance/changed');
     state.editLimit = false;
     state.notice = { kind: 'ok', text: amount ? `Sharkly can now spend up to ${hbar(amount)}.` : 'Permission revoked. Sharkly cannot spend anything.' };
+    // A new limit with no end date gets one, in a second signature.
+    if (amount && !state.me.allowance?.endsAt) await signEnd(`Sharkly can now spend up to ${hbar(amount)}.`);
   });
+
+/** Signs the scheduled transaction that sets the limit to zero, and waits for Hedera to show it. */
+async function signEnd(before = '') {
+  const { scheduleEnd } = await wallet();
+  try {
+    await scheduleEnd(walletSettings(), state.me.accountId);
+  } catch (err) {
+    state.notice = { kind: 'error', text: `${before} The end date was not set: ${walletError(err)}`.trim() };
+    return;
+  }
+  for (let i = 0; i < 10 && !state.me.allowance?.endsAt; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await refreshMe();
+  }
+  const ends = state.me.allowance?.endsAt;
+  state.notice = { kind: 'ok', text: `${before} ${ends ? `Hedera will end the limit by itself on ${new Date(ends).toLocaleDateString('en', { day: 'numeric', month: 'long' })}.` : 'The end date is on its way to Hedera.'}`.trim() };
+}
+
+export const setEnd = () => act('end', () => signEnd());
 
 export const stopEverything = () =>
   act('stop', async () => {

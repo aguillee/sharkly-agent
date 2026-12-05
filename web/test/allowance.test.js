@@ -17,3 +17,20 @@ for (const hbar of [10, 0]) {
     assert.equal(received.nodeAccountIds.length, 1);
   });
 }
+
+test('the end of the limit is a schedule that sets it to zero on its date', async () => {
+  const { endTransaction } = await import('../src/allowance.js');
+  const { proto } = await import('@hiero-ledger/proto');
+  const at = new Date('2027-01-04T12:00:00Z');
+  const tx = endTransaction({ owner: '0.0.1001', spender: '0.0.2002', at });
+  const [signed] = proto.TransactionList.decode(tx.toBytes()).transactionList;
+  const body = proto.TransactionBody.decode(proto.SignedTransaction.decode(signed.signedTransactionBytes).bodyBytes);
+  const { scheduleCreate } = body;
+  assert.equal(scheduleCreate.waitForExpiry, true);
+  assert.equal(Number(scheduleCreate.expirationTime.seconds), at.getTime() / 1000);
+  const [approval] = scheduleCreate.scheduledTransactionBody.cryptoApproveAllowance.cryptoAllowances;
+  assert.equal(Number(approval.spender.accountNum), 2002);
+  assert.equal(Number(approval.owner.accountNum), 1001);
+  assert.equal(Number(approval.amount), 0);
+  assert.equal(Number(body.transactionID.accountID.accountNum), 1001);
+});

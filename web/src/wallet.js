@@ -8,7 +8,7 @@ import {
   HederaJsonRpcMethod,
   HederaSessionEvent,
 } from '@hashgraph/hedera-wallet-connect';
-import { allowanceTransaction } from './allowance.js';
+import { allowanceTransaction, END_DAYS, endTransaction } from './allowance.js';
 
 let connector;
 
@@ -54,6 +54,15 @@ export async function signMessage(settings, accountId, message) {
   const signature = result?.signatureMap ?? result?.result?.signatureMap;
   if (!signature) throw new Error('The wallet did not return a signature.');
   return signature;
+}
+
+/** Schedules the end of the allowance on Hedera, END_DAYS from now. */
+export async function scheduleEnd(settings, accountId) {
+  const signer = await getSigner(settings, accountId);
+  const at = new Date(Date.now() + END_DAYS * 86_400_000);
+  const tx = endTransaction({ owner: accountId, spender: settings.agentAccountId, at });
+  const response = await tx.executeWithSigner(signer);
+  return response.transactionId.toString();
 }
 
 /** Sets the allowance to exactly this amount. Zero revokes it. */
