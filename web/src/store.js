@@ -14,6 +14,7 @@ export const state = {
   checking: false,
   editLimit: false,
   deleting: null, // id of the order about to be deleted
+  nftFolded: new Set(), // collections folded in Your NFTs
   nftQuery: '', // what the person typed in the search of Your NFTs
   nfts: null, // what is in the wallet, in collections that trade on SentX
   nftOffers: {}, // open offers that would buy each NFT now, highest first

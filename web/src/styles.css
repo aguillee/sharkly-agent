@@ -459,13 +459,26 @@ details[open] > summary { margin-bottom: 8px; }
 .offers li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 14px; }
 .offers li + li { border-top: 1px solid var(--line); }
 .offers .offer-price { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.nft-tools { display: flex; align-items: center; gap: 16px; margin-top: 32px; }
-.nft-search { width: min(360px, 100%); }
-.collection-group { margin-top: 40px; }
-.collection-head { display: flex; align-items: baseline; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.collection-head h2 { font-size: 18px; font-weight: 500; text-wrap: balance; }
+.nft-tools { display: flex; align-items: center; gap: 16px; }
+.nft-search { display: flex; align-items: center; gap: 8px; width: min(320px, 100%); height: 40px; padding: 0 14px; border-radius: 12px; background: var(--card); color: var(--muted); box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(10 37 48 / 6%); transition: box-shadow 0.15s; }
+.nft-search:focus-within { box-shadow: 0 0 0 2px var(--link), 0 1px 2px rgb(10 37 48 / 6%); }
+.nft-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; color: var(--text); outline: none; }
+.nft-search input::placeholder { color: var(--muted); }
+.nft-search input::-webkit-search-cancel-button { cursor: pointer; }
+.quiet-link { margin-left: auto; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; color: var(--link); cursor: pointer; }
+.quiet-link:hover { text-decoration: underline; }
+.collection-list { display: grid; gap: 12px; margin-top: -24px; }
+.collection-group { border-radius: 16px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgb(10 37 48 / 5%); }
+.collection-head { display: grid; grid-template-columns: 40px auto 1fr 18px; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 16px; }
+.collection-head:hover { background: rgb(10 37 48 / 3%); }
+.collection-head .picture { width: 40px; height: 40px; border-radius: 10px; }
+.collection-name { font-size: 16px; font-weight: 500; }
+.collection-head .chevron { display: flex; color: var(--muted); transition: transform 0.2s; }
+.collection-group.folded .chevron { transform: rotate(-90deg); }
+.collection-group .shelf { margin: 0; padding: 4px 16px 20px; }
+.collection-group.folded .shelf { display: none; }
 [hidden] { display: none !important; }
-@media (max-width: 760px) { .nft-tools { flex-direction: column; align-items: stretch; gap: 8px; } }
+@media (max-width: 760px) { .nft-tools { flex-wrap: wrap; gap: 8px 16px; } .nft-search { width: 100%; } .quiet-link { margin-left: auto; } .collection-head { grid-template-columns: 40px 1fr 18px; } .collection-head .small { grid-column: 2; grid-row: 2; } .collection-head .chevron { grid-column: 3; grid-row: 1 / 3; } .collection-head .picture { grid-row: 1 / 3; } }
 .wallet-nfts li.selected .shelf-name { text-decoration: underline; }
 .wallet-nfts .for-sale { color: var(--text); }
 @media (max-width: 760px) { .sell { grid-template-columns: 1fr; gap: 24px; } }

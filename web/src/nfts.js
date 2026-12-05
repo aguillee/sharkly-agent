@@ -1,5 +1,6 @@
 import { nftKey, openNft, sellNft } from './actions.js';
-import { state } from './store.js';
+import { icon } from './icons.js';
+import { render, state } from './store.js';
 import { button, h, hbar, link, notice, picture } from './ui.js';
 
 // Many collections give every NFT the same name, so the number always goes with it.
@@ -87,6 +88,10 @@ function filter(value) {
       visible += hit;
     }
     group.hidden = visible === 0;
+    // A search always opens what it finds; clearing it folds back what was folded.
+    const folded = !query && state.nftFolded.has(group.dataset.token);
+    group.classList.toggle('folded', folded);
+    group.querySelector('.collection-head')?.setAttribute('aria-expanded', String(!folded));
     shown += visible;
   }
   const none = document.getElementById('nft-none');
@@ -100,29 +105,48 @@ const card = (n) =>
       h('span', { class: 'shelf-name' }, `#${n.serial}`),
       h('span', { class: `small ${n.listed ? 'for-sale' : ''}` }, priceLine(n))));
 
+function fold(token) {
+  if (state.nftFolded.has(token)) state.nftFolded.delete(token);
+  else state.nftFolded.add(token);
+  render();
+}
+
+function foldAll(groups) {
+  const close = !groups.every((g) => state.nftFolded.has(g.token));
+  state.nftFolded = new Set(close ? groups.map((g) => g.token) : []);
+  render();
+}
+
 function collections(nfts) {
   const query = (state.nftQuery ?? '').trim().toLowerCase();
   const groups = byCollection(nfts);
   const hits = (n) => !query || matches(n, query);
   return [
     h('div', { class: 'nft-tools' },
-      h('input', {
-        type: 'search', class: 'nft-search', placeholder: 'Search by collection or number', 'aria-label': 'Search your NFTs',
-        value: state.nftQuery ?? '', onInput: (e) => filter(e.target.value),
-      }),
-      h('p', { class: 'small' }, `${nfts.length} NFTs in ${groups.length} ${groups.length === 1 ? 'collection' : 'collections'}`)),
-    ...groups.map((g) => {
+      h('label', { class: 'nft-search' },
+        icon('search', 16),
+        h('input', {
+          type: 'search', placeholder: 'Search', 'aria-label': 'Search your NFTs by collection or number',
+          value: state.nftQuery ?? '', onInput: (e) => filter(e.target.value),
+        })),
+      h('p', { class: 'small' }, `${nfts.length} NFTs in ${groups.length} ${groups.length === 1 ? 'collection' : 'collections'}`),
+      groups.length > 1 && h('button', { type: 'button', class: 'quiet-link', onClick: () => foldAll(groups) },
+        groups.every((g) => state.nftFolded.has(g.token)) ? 'Open all' : 'Fold all')),
+    h('div', { class: 'collection-list' }, groups.map((g) => {
       const visible = g.nfts.filter(hits).length;
-      return h('section', { class: 'collection-group', hidden: visible === 0 },
-        h('header', { class: 'collection-head' },
-          h('h2', {}, g.name),
-          h('p', { class: 'small' }, [`${g.nfts.length} ${g.nfts.length === 1 ? 'NFT' : 'NFTs'}`, g.floor && `floor ${hbar(g.floor)}`].filter(Boolean).join(' · '))),
+      const folded = !query && state.nftFolded.has(g.token);
+      return h('section', { class: `collection-group${folded ? ' folded' : ''}`, 'data-token': g.token, hidden: visible === 0 },
+        h('button', { type: 'button', class: 'collection-head', 'aria-expanded': String(!folded), onClick: () => fold(g.token) },
+          picture(g.nfts[0].cover ?? state.nftInfo[nftKey(g.nfts[0])]?.image, '', 64),
+          h('span', { class: 'collection-name' }, g.name),
+          h('span', { class: 'small' }, [`${g.nfts.length} ${g.nfts.length === 1 ? 'NFT' : 'NFTs'}`, g.floor && `floor ${hbar(g.floor)}`].filter(Boolean).join(' · ')),
+          h('span', { class: 'chevron' }, icon('chevron', 18))),
         h('ul', { class: 'shelf wallet-nfts' }, g.nfts.map((n) => {
           const li = card(n);
           li.hidden = !hits(n);
           return li;
         })));
-    }),
+    })),
     h('p', { class: 'small', id: 'nft-none', hidden: nfts.some(hits) }, 'Nothing in your wallet matches that.'),
   ];
 }

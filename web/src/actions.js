@@ -131,8 +131,10 @@ export const nftKey = (n) => `${n.token}/${n.serial}`;
 export async function loadNfts() {
   state.nfts = (await get('/my-nfts')).nfts;
   render();
-  // Pictures come one by one, the ones on screen first.
-  for (const n of state.nfts.slice(0, 60)) {
+  // Pictures come one by one: one per collection first, for its header, then the ones on screen.
+  const firsts = [...new Map([...state.nfts].reverse().map((n) => [n.token, n])).values()];
+  const order = [...new Set([...firsts.filter((n) => !n.cover), ...state.nfts.slice(0, 60)])];
+  for (const n of order) {
     if (state.nftInfo[nftKey(n)]) continue;
     state.nftInfo[nftKey(n)] = await get(`/nft?token=${n.token}&serial=${n.serial}`).catch(() => ({}));
     if (state.view === 'nfts') render();
