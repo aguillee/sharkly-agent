@@ -12,9 +12,7 @@
     "backup": "node scripts/backup.js",
     "build:plugin": "cd plugin && npm ci && npm run build",
     "build:web": "cd web && npm ci && npm run build",
-    "setup": "npm run build:plugin && npm ci && npm run build:web",
-    "v1": "node server.js",
-    "v1:cli": "node index.js"
+    "setup": "npm run build:plugin && npm ci && npm run build:web"
   },
   "keywords": [
     "hedera",

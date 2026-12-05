@@ -60,7 +60,7 @@ and the logo. During the event the plugin only got a build fix and two corrected
 
 **Where the new code is:** [`agent/`](agent) (server and agent), [`web/`](web) (panel),
 [`scripts/`](scripts), [`deploy/`](deploy) and [`docs/`](docs).
-The v1 chat still runs with `npm run v1` and has [its own README](docs/V1.md).
+The v1 code lives in the history at commit [`5f4ffe3`](https://github.com/aguillee/sharkly-agent/tree/5f4ffe3) and has [its own README](docs/V1.md). It signed with the server's key without a sign-in, so it is no longer in the branch.
 
 ## Hedera services
 
