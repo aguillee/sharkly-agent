@@ -15,6 +15,13 @@ export const MAX_SCHEDULE_DAYS = 61;
 const DAY_MS = 86_400_000;
 const ACCOUNT = /^0\.0\.\d+$/;
 
+/** Hedera takes a memo of 100 bytes at most, so a longer one is cut on a whole character. */
+export function memoOf(text) {
+  let memo = String(text ?? '').replace(/\s+/g, ' ').trim();
+  while (new TextEncoder().encode(memo).length > 100) memo = memo.slice(0, -1);
+  return memo;
+}
+
 export class SendError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -35,7 +42,7 @@ export async function planSends({ mirror, owned, accountId, wanted, now = Date.n
     const nft = owned.find((n) => n.token === w.token && n.serial === w.serial);
     if (!nft) continue;
     const to = String(w.to ?? '').trim();
-    const card = { token: nft.token, serial: nft.serial, collection: nft.collection, name: nft.name, image: nft.image, to, at: null, how: 'transfer', problem: null };
+    const card = { token: nft.token, serial: nft.serial, collection: nft.collection, name: nft.name, image: nft.image, to, at: null, how: 'transfer', memo: memoOf(w.memo), problem: null };
     sends.push(card);
     if (!ACCOUNT.test(to)) { card.problem = 'not_an_account'; continue; }
     if (to === accountId) { card.problem = 'same_wallet'; continue; }
@@ -89,7 +96,7 @@ export function createSends({ mirror, audit, wait = (ms) => new Promise((r) => s
    * The wallet sent it. Writes it down once Hedera shows the result, so the history only
    * holds what really happened.
    */
-  async function record(accountId, { txId, how, items, at, scheduleId }) {
+  async function record(accountId, { txId, how, items, at, scheduleId, memo }) {
     if (!String(txId ?? '').startsWith(`${accountId}@`)) throw new SendError('That transaction is not from your wallet.');
     if (!['transfer', 'airdrop', 'scheduled'].includes(how)) throw new SendError('Unknown way to send.');
     const list = (Array.isArray(items) ? items : []).slice(0, 10).filter((x) => ACCOUNT.test(x?.token) && Number.isInteger(x?.serial) && ACCOUNT.test(x?.to));
@@ -103,7 +110,7 @@ export function createSends({ mirror, audit, wait = (ms) => new Promise((r) => s
     if (result !== 'SUCCESS') throw new SendError(`Hedera answered ${result}. Nothing was sent.`, 502);
     const type = how === 'scheduled' ? 'nft_send_scheduled' : how === 'airdrop' ? 'nft_airdropped' : 'nft_sent';
     for (const { token, serial, to } of list) {
-      audit.record({ accountId, type, data: { token, serial, to, tx: txId, ...(how === 'scheduled' ? { at, scheduleId: scheduleId ?? null } : {}) } });
+      audit.record({ accountId, type, data: { token, serial, to, tx: txId, ...(memo ? { memo: memoOf(memo) } : {}), ...(how === 'scheduled' ? { at, scheduleId: scheduleId ?? null } : {}) } });
     }
     return { done: true, tx: txId };
   }

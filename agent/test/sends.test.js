@@ -76,3 +76,10 @@ test('a send is written down only after Hedera shows it went through', async () 
   await assert.rejects(sends.record(ME, { txId: `${ME}@1.3`, how: 'transfer', items }), /Nothing was sent/);
   assert.equal(events.length, 2);
 });
+
+test('the memo goes with each send, cut to the 100 bytes Hedera takes', async () => {
+  const [send] = await plan([want(1, FRIEND, { memo: '  Test   sharkly ' })]);
+  assert.equal(send.memo, 'Test sharkly');
+  const [long] = await plan([want(2, FRIEND, { memo: 'ñ'.repeat(80) })]);
+  assert.equal(new TextEncoder().encode(long.memo).length, 100);
+});

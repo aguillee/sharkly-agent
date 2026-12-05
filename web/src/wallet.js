@@ -98,9 +98,9 @@ export async function associateToken(settings, accountId, token) {
 }
 
 /** Sends up to 10 NFTs in one signature. Returns the transaction id. */
-export async function sendNfts(settings, accountId, { items, how, at }) {
+export async function sendNfts(settings, accountId, { items, how, at, memo }) {
   const signer = await getSigner(settings, accountId);
-  const response = await sendTransaction({ owner: accountId, items, how, at }).executeWithSigner(signer);
+  const response = await sendTransaction({ owner: accountId, items, how, at, memo }).executeWithSigner(signer);
   return response.transactionId.toString();
 }
 

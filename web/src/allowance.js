@@ -32,15 +32,16 @@ export const NFTS_PER_SEND = 10;
  * Sends NFTs from the wallet: a plain transfer, an airdrop the receiver accepts when they
  * cannot hold it yet, or a transfer Hedera runs by itself on a date (only transfers can be scheduled).
  */
-export function sendTransaction({ owner, items, how, at }) {
+export function sendTransaction({ owner, items, how, at, memo = '' }) {
   const body = how === 'airdrop' ? new TokenAirdropTransaction() : new TransferTransaction();
   for (const { token, serial, to } of items.slice(0, NFTS_PER_SEND)) body.addNftTransfer(new NftId(TokenId.fromString(token), serial), owner, to);
+  if (memo) body.setTransactionMemo(memo);
   const tx = how === 'scheduled'
     ? new ScheduleCreateTransaction()
       .setScheduledTransaction(body)
       .setExpirationTime(Timestamp.fromDate(new Date(at)))
       .setWaitForExpiry(true)
-      .setScheduleMemo('Sharkly: NFTs sent on the date you chose')
+      .setScheduleMemo(memo || 'Sharkly: NFTs sent on the date you chose')
     : body;
   return tx.setTransactionId(TransactionId.generate(owner)).setNodeAccountIds([anyNode()]).freeze();
 }

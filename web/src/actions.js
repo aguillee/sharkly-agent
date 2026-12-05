@@ -266,18 +266,18 @@ export const sendFromChat = (cards) =>
     const left = cards.filter((c) => !c.done && !c.problem);
     const groups = new Map();
     for (const c of left) {
-      const key = `${c.how}|${c.at ?? ''}`;
+      const key = `${c.how}|${c.at ?? ''}|${c.memo ?? ''}`;
       groups.set(key, [...(groups.get(key) ?? []), c]);
     }
     const batches = [...groups.values()].flatMap((g) => Array.from({ length: Math.ceil(g.length / 10) }, (_, i) => g.slice(i * 10, i * 10 + 10)));
     const { sendNfts } = await wallet();
     for (const [i, batch] of batches.entries()) {
-      const { how, at } = batch[0];
+      const { how, at, memo } = batch[0];
       state.notice = { kind: 'ok', text: batches.length > 1 ? `Signature ${i + 1} of ${batches.length}: ${batch.length} NFT${batch.length > 1 ? 's' : ''}` : 'Sign it in your wallet' };
       render();
       const items = batch.map(({ token, serial, to }) => ({ token, serial, to }));
-      const txId = await sendNfts(walletSettings(), state.me.accountId, { items, how, at });
-      await post('/sends/record', { txId, how, at, items });
+      const txId = await sendNfts(walletSettings(), state.me.accountId, { items, how, at, memo });
+      await post('/sends/record', { txId, how, at, memo, items });
       for (const c of batch) { c.done = true; c.tx = txId; }
       await saveChat();
     }
