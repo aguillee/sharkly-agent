@@ -105,7 +105,9 @@ export function readingText({ tool, input = {} }) {
     case 'get_top_collections': return 'Looking at the most traded collections';
     case 'my_activity': return 'Looking at your orders';
     case 'get_hbar_price': return 'Checking the price of HBAR';
-    default: return 'Checking the market';
+    case 'my_nfts': return 'Looking at the NFTs in your wallet';
+    case 'offers_for_my_nft': return `Looking at the offers for your #${input.serial}`;
+    default: return 'Looking it up';
   }
 }
 
@@ -164,7 +166,7 @@ export function eventText({ type, data }) {
     case 'study': return [`Studied ${nft} at ${hbar(data.priceHbar)}${data.decision?.buy ? ' and approved it' : ' and did not buy it'}`, data.headline];
     case 'funds_received': return [`Took ${hbar(data.priceHbar)} from your allowance for ${nft}`, null];
     case 'nft_bought': return [`Bought ${nft} on SentX`, null];
-    case 'nft_sent': return [`Sent ${nft} to ${data.to}`, null];
+    case 'nft_sent': return [`Sent ${nft} to ${data.to}`, data.memo ? `Memo: “${data.memo}”` : null];
     case 'nft_airdropped': return [`Airdropped ${nft} to ${data.to}`, 'If they could not hold it yet, it waits until they accept it in their wallet.'];
     case 'nft_send_scheduled': return [`Scheduled ${nft} for ${data.to}`, data.at ? `Hedera sends it by itself on ${new Date(data.at).toLocaleString()}.` : null];
     case 'nft_delivered': return [`Sent ${nft} to your wallet`, 'If you do not see it, open the pending airdrops in your wallet and claim it.'];
