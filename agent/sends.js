@@ -16,6 +16,14 @@ const DAY_MS = 86_400_000;
 const ACCOUNT = /^0\.0\.\d+$/;
 const TX_ID = /^0\.0\.\d+@\d+\.\d+$/;
 
+/**
+ * A moment written by the model. It must carry its offset (Z or +01:00): without one the server
+ * would read it in its own time zone. Returns NaN when it cannot be trusted.
+ */
+export function parseInstant(text) {
+  return /(Z|[+-]\d{2}:?\d{2})$/.test(String(text ?? '').trim()) ? Date.parse(text) : NaN;
+}
+
 /** Hedera takes a memo of 100 bytes at most, so a longer one is cut on a whole character. */
 export function memoOf(text) {
   let memo = String(text ?? '').replace(/\s+/g, ' ').trim();
@@ -62,8 +70,9 @@ export async function planSends({ mirror, owned, accountId, wanted, now = Date.n
     card.fallbackFee = fallback;
 
     if (w.at) {
-      const at = Date.parse(w.at);
+      const at = parseInstant(w.at);
       if (!Number.isFinite(at)) { card.problem = 'bad_date'; continue; }
+      if (at < now - 60_000) { card.problem = 'in_the_past'; continue; }
       // Within a minute is simply now; anything later is scheduled, even a few minutes ahead.
       if (at <= now + 60_000) card.at = null;
       else if (at > now + MAX_SCHEDULE_DAYS * DAY_MS) { card.problem = 'too_far'; continue; }
@@ -88,6 +97,7 @@ export const SEND_PROBLEMS = {
   same_wallet: 'That is your own wallet.',
   no_such_account: 'That account does not exist on Hedera.',
   bad_date: 'That date is not valid.',
+  in_the_past: 'That time has already passed. Say when to send it, or send it now.',
   too_far: `Hedera keeps a scheduled send for ${MAX_SCHEDULE_DAYS} days at most.`,
   schedule_fallback: 'This collection charges a royalty to whoever receives it without a sale, so it can only be sent now, as an airdrop.',
   schedule_not_associated: 'That wallet is not associated with this collection, and a scheduled send would fail. It can go now as an airdrop they accept.',

@@ -85,3 +85,12 @@ test('the memo goes with each send, cut to the 100 bytes Hedera takes', async ()
   const [long] = await plan([want(2, FRIEND, { memo: 'ñ'.repeat(80) })]);
   assert.equal(new TextEncoder().encode(long.memo).length, 100);
 });
+
+test('a time without its offset, or one already past, is never sent now by surprise', async () => {
+  const [noOffset, past] = await plan([
+    want(1, FRIEND, { at: '2026-12-05T12:05:00' }),
+    want(2, FRIEND, { at: new Date(NOW - 10 * 60_000).toISOString() }),
+  ]);
+  assert.equal(noOffset.problem, 'bad_date');
+  assert.equal(past.problem, 'in_the_past');
+});
