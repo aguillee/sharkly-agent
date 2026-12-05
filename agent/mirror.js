@@ -1,5 +1,7 @@
 // Read-only access to Hedera through the public mirror node.
 
+import { proto } from '@hiero-ledger/proto';
+
 const TIMEOUT_MS = 10_000;
 
 export class MirrorError extends Error {}
@@ -88,10 +90,41 @@ export function createMirror({ baseUrl, fetchImpl = fetch }) {
       return Boolean(res?.airdrops?.length);
     },
 
+    /**
+     * The scheduled transaction that will set the HBAR allowance of owner to spender to zero,
+     * still waiting for its date. The earliest one wins, because it is the one that ends the limit.
+     */
+    async getAllowanceEnd(owner, spender, nowMs = Date.now()) {
+      const res = await get(`schedules?account.id=${owner}&order=desc&limit=50`);
+      const ends = (res?.schedules ?? [])
+        .filter((s) => !s.deleted && !s.executed_timestamp && s.wait_for_expiry && Number(s.expiration_time) * 1000 > nowMs)
+        .filter((s) => endsAllowance(s.transaction_body, owner, spender))
+        .map((s) => ({ scheduleId: s.schedule_id, at: Math.round(Number(s.expiration_time) * 1000) }))
+        .sort((a, b) => a.at - b.at);
+      return ends[0] ?? null;
+    },
+
     /** The mirror node rejects "gt:0", so this asks from the next message on. */
     async getTopicMessages(topicId, { after = 0, limit = 100 } = {}) {
       const res = await get(`topics/${topicId}/messages?sequencenumber=gte:${after + 1}&limit=${limit}&order=asc`);
       return res?.messages ?? [];
     },
   };
+}
+
+// Zero parts are left out of the bytes, so they come back empty.
+const accountOf = (id) => (id ? `${Number(id.shardNum ?? 0)}.${Number(id.realmNum ?? 0)}.${Number(id.accountNum ?? 0)}` : null);
+
+/** True when a scheduled body only sets the HBAR allowance of owner to spender to zero. */
+export function endsAllowance(base64Body, owner, spender) {
+  try {
+    const body = proto.SchedulableTransactionBody.decode(Buffer.from(base64Body, 'base64'));
+    const list = body.cryptoApproveAllowance?.cryptoAllowances ?? [];
+    return (
+      list.length > 0 &&
+      list.every((a) => accountOf(a.spender) === spender && Number(a.amount) === 0 && [owner, null].includes(accountOf(a.owner)))
+    );
+  } catch {
+    return false;
+  }
 }

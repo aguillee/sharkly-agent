@@ -50,7 +50,7 @@ function limiter(max, windowMs) {
   };
 }
 
-export function createApp({ showcase, db, auth, rules, engine, watch, audit, mirror, config, bus, pictures, traitShapes, now = Date.now }) {
+export function createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, mirror, config, bus, pictures, traitShapes, now = Date.now }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
@@ -180,6 +180,8 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, mir
       dryRun: config.dryRun,
       signInOpen: config.signInOpen !== false,
       model: config.model,
+      // The open topic where the agent writes every purchase it finished.
+      publicRecord: ledger?.topicId() ?? null,
       limits: {
         perPurchaseHbar: tinybarToHbar(config.limits.perPurchaseTinybar),
         perDayHbar: tinybarToHbar(config.limits.perDayTinybar),
@@ -231,7 +233,14 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, mir
         remainingHbar: tinybarToHbar(a.remaining),
         balanceHbar: tinybarToHbar(a.balance),
         usableHbar: tinybarToHbar(a.usable),
+        endsAt: null,
+        endSchedule: null,
       };
+      // Only a real limit can end. Not knowing the date never hides the limit.
+      if (a.remaining > 0 && !config.dryRun) {
+        const end = await mirror.getAllowanceEnd?.(user.account_id, config.agentAccountId).catch(() => null);
+        if (end) Object.assign(allowance, { endsAt: end.at, endSchedule: end.scheduleId });
+      }
     } catch (err) {
       console.error(`[api] allowance of ${user.account_id}: ${err.message}`);
     }
