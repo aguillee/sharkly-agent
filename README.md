@@ -71,6 +71,8 @@ The v1 chat still runs with `npm run v1` and has [its own README](docs/V1.md).
 | **Token Service airdrop** (`TokenAirdropTransaction`) | Delivering the NFT, even if the wallet has not associated the collection | No |
 | **Scheduled transaction** (`ScheduleCreateTransaction`, wait for expiry) | The limit ends by itself after 30 days: the wallet signs it once and Hedera runs it on that date, even if Sharkly is down | No |
 | **NFT allowance** (`AccountAllowanceApproveTransaction` for one serial) | Selling from your own wallet: SentX may move only that NFT, at the price you chose. Sharkly checks the transaction before your wallet signs it | No |
+| **NFT allowance for a whole collection** (`approveTokenNftAllowanceAllSerials`) | Selling many NFTs of one collection with one signature, as SentX asks on its own website. When it already exists, listing needs no signature and no fee | No |
+| **Token association** (`TokenAssociateTransaction`) | Before an order starts, the wallet associates the collection so the NFT arrives straight away; the agent associates its own account when the order is confirmed | No |
 | **Consensus Service** | One topic per user with the encrypted history, and one [public topic](https://hashscan.io/mainnet/topic/0.0.10977804) with every purchase the agent finished | No |
 | **Wallet message signing** | Login without transactions or passwords | No |
 | **Mirror node** | Your HBAR balance, allowances, token rules, ownership and the result of each transaction | Wallet view only |
@@ -97,7 +99,7 @@ flowchart TD
 ### The AI thinks and the code decides
 
 - Claude turns the sentence into an order and asks when something is unclear. Nothing starts until the user confirms.
-- **Direct order:** code checks collection, price, traits and rarity, and buys with no opinion in between.
+- **Direct order:** code checks collection, price, traits, rarity, specific numbers and the seller's account, and buys with no opinion in between.
   A discount or a wish such as "a nice one" needs judging, so the code does not allow it in a direct order.
 - **Studied order:** for each candidate Claude looks up real sales, offers, listings close in price and the NFT's own past.
   It says why it consults each source and returns a value range and a confidence.
@@ -132,8 +134,22 @@ chat, and one press opens your wallet to sign. SentX prepares the transaction, a
 market account, and Sharkly opens it before your wallet sees it: it refuses anything that is not exactly that NFT,
 that spender and your account as payer. The NFT never leaves your wallet until someone buys it. "Take it off sale"
 works the same way, and the Your NFTs page shows the whole wallet with pictures for those who prefer to look.
-Several at once also work ("sell my two most common dragons at 150"): one card per NFT and a button that asks the
-wallet for each signature in turn.
+Several at once also work ("sell my two most common dragons at 150", or "all of them"): one card per NFT and a
+"Sell all" button. NFTs already for sale at that price are left alone, and the token id is always checked with the
+serial. When SentX can already move the whole collection, Sharkly lists without asking for any signature; when it
+cannot and several NFTs of one collection go up, the wallet signs one approval for the collection instead of one per NFT.
+
+### No fixed limits, only your allowance
+
+The server sets no maximum per purchase or per day unless whoever runs it chooses to. The allowance you sign in
+your wallet is the limit, and Hedera enforces it. If you say the price does not matter, the order has no maximum
+price and the panel tells you, calmly, what the cheapest one costs now so you can make sure. When the allowance is
+short, the start button raises it in your wallet and starts the order in the same press.
+
+### Changing an order
+
+"Change" goes back to the chat where the order was agreed, with the order as it stands in the side panel. Switch how
+it buys or write what to change, and saving it ends the old order. Chats can be renamed with a double click.
 
 ### Orders that start later
 
@@ -179,7 +195,8 @@ To put it on a server, follow [docs/DEPLOY.md](docs/DEPLOY.md).
 npm test
 ```
 
-The tests cover the purchase states and crashes, sale inspection, limits and their end date, login, encryption,
+The 118 tests cover the purchase states and crashes, sale inspection, listing with and without a new signature, the
+seller condition, changing an order, limits and their end date, login, encryption,
 the public record, the watcher, the shape of the traits and the API. They need no keys and no network.
 
 ## How it understands you
@@ -200,7 +217,7 @@ Text inside pictures is treated as data, and the order still has to pass the che
 ## Read this before using it
 
 - **It is a beta.** The HBAR and the NFT go through the agent account for a few seconds during a purchase.
-- **Limits by default:** 200 HBAR per purchase, 300 HBAR per person and day, and the allowance you sign.
+- **Limits:** the allowance you sign is the limit. A server can add its own per purchase or per day (`MAX_HBAR_PER_PURCHASE`, `MAX_HBAR_PER_USER_DAY`).
 - **No fee.** Sharkly charges nothing.
 - **Privacy:** the history is encrypted on Hedera, but the server keeps the keys, so whoever runs it could
   read it. Purchases and transfers are public, like any other on Hedera.
