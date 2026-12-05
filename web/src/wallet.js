@@ -12,6 +12,75 @@ import { allowanceTransaction, END_DAYS, endTransaction } from './allowance.js';
 
 let connector;
 
+// The WalletConnect window in Sharkly's own look: its azure, its type, soft glass behind.
+const FONT = "'Schibsted Grotesk Variable', system-ui, sans-serif";
+const THEME = {
+  '--wcm-accent-color': '#0b6fe0',
+  '--wcm-accent-fill-color': '#ffffff',
+  '--wcm-background-color': '#1784f2',
+  '--wcm-font-family': FONT,
+  '--wcm-container-border-radius': '24px',
+  '--wcm-background-border-radius': '24px',
+  '--wcm-button-border-radius': '12px',
+  '--wcm-secondary-button-border-radius': '12px',
+  '--wcm-icon-button-border-radius': '12px',
+  '--wcm-input-border-radius': '12px',
+  '--wcm-wallet-icon-border-radius': '14px',
+  '--wcm-wallet-icon-large-border-radius': '24px',
+  '--wcm-overlay-background-color': 'rgb(10 37 48 / 18%)',
+  '--wcm-overlay-backdrop-filter': 'blur(10px) saturate(140%)',
+  '--wcm-text-big-bold-weight': '500',
+  '--wcm-text-big-bold-letter-spacing': '-0.02em',
+  '--wcm-text-medium-regular-weight': '500',
+  '--wcm-text-medium-regular-letter-spacing': '-0.01em',
+  '--wcm-text-small-regular-weight': '500',
+  '--wcm-text-small-regular-letter-spacing': '0',
+  '--wcm-text-small-thin-weight': '400',
+  '--wcm-text-small-thin-letter-spacing': '0',
+  '--wcm-text-xsmall-bold-weight': '500',
+  '--wcm-text-xsmall-bold-text-transform': 'none',
+  '--wcm-text-xsmall-bold-letter-spacing': '0',
+  '--wcm-text-xsmall-regular-weight': '400',
+};
+
+// The window lives in shadow roots that WalletConnect redraws as you move between its
+// screens, so while it is open each new part gets Sharkly's name and icon instead of theirs.
+const ICON = `${location.origin}/sharkly-icon.png`;
+const BRAND = {
+  'WCM-MODAL-BACKCARD': `#wcm-wc-logo { display: none; }
+    .wcm-toolbar::before { content: 'Sharkly'; display: flex; align-items: center; height: 28px; padding-left: 36px;
+      background: url(${ICON}) left center / 28px no-repeat; color: #fff; font: 500 17px/1 ${FONT}; letter-spacing: -0.01em; }`,
+  'WCM-QRCODE': `div { position: relative; }
+    div > svg[width="96"] { visibility: hidden; }
+    div::after { content: ''; position: absolute; top: 50%; left: 50%; width: 76px; height: 76px; transform: translate(-50%, -50%);
+      border-radius: 18px; background: url(${ICON}) center / cover; }`,
+};
+
+function brand(root) {
+  for (const el of root.querySelectorAll('*')) {
+    if (!el.shadowRoot) continue;
+    const css = BRAND[el.tagName];
+    if (css && !el.shadowRoot.querySelector('style[data-sharkly]')) {
+      const style = document.createElement('style');
+      style.dataset.sharkly = '';
+      style.textContent = css;
+      el.shadowRoot.append(style);
+    }
+    brand(el.shadowRoot);
+  }
+}
+
+function brandWhileOpen(modal) {
+  let timer;
+  modal.subscribeModal(({ open }) => {
+    clearInterval(timer);
+    if (!open) return;
+    const run = () => { const root = document.querySelector('wcm-modal')?.shadowRoot; if (root) brand(root); };
+    run();
+    timer = setInterval(run, 150);
+  });
+}
+
 async function getConnector({ projectId, network }) {
   if (connector) return connector;
   if (!projectId) throw new Error('Wallet connection is not configured on this server.');
@@ -29,6 +98,8 @@ async function getConnector({ projectId, network }) {
     [HederaSessionEvent.ChainChanged, HederaSessionEvent.AccountsChanged],
     [mainnet ? HederaChainId.Mainnet : HederaChainId.Testnet],
   );
+  created.walletConnectModal.setTheme({ themeMode: 'light', themeVariables: THEME });
+  brandWhileOpen(created.walletConnectModal);
   await created.init({ logger: 'error' });
   connector = created;
   return connector;
