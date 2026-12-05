@@ -87,7 +87,7 @@ flowchart TD
   S["SentX listings and events, every 15 s"] --> F["Filter in code: collection, price, traits, limits"]
   O --> F
   F -->|"fits, and you already decided"| G
-  F -->|"fits, and you want its opinion"| A["Claude Opus 5.5 studies the NFT with read-only tools"]
+  F -->|"fits, and you want its opinion"| A["Claude Sonnet 5.5 studies the NFT with read-only tools"]
   A --> D["decide() in code: price, discount, confidence"]
   D -->|approved| G["Re-check price, limits and allowance"]
   G --> P1[1. Pull the exact HBAR through the allowance]
@@ -99,11 +99,11 @@ flowchart TD
 
 ### The AI thinks and the code decides
 
-- Claude turns the sentence into an order and asks when something is unclear. Nothing starts until the user confirms.
+- Claude Opus 5.5 turns the sentence into an order and asks when something is unclear. Nothing starts until the user confirms.
 - **Direct order:** code checks collection, price, traits, rarity, specific numbers and the seller's account, and buys with no opinion in between.
   A discount or a wish such as "a nice one" needs judging, so the code does not allow it in a direct order.
-- **Studied order:** for each candidate Claude looks up real sales, offers, listings close in price and the NFT's own past.
-  It says why it consults each source and returns a value range and a confidence.
+- **Studied order:** for each candidate Claude Sonnet 5.5 looks up real sales, offers, listings close in price and the NFT's own past.
+  It says why it consults each source and returns a value range and a confidence. Sonnet reached the same decisions as Opus on the same NFTs at half the price, so studies use it and the chat keeps Opus.
 - Claude never holds a key, builds a transaction or picks an amount. Code applies the order, the limits of the
   server and the minimum confidence. If the model declines or fails, nothing is bought.
 - A seller can write anything in an NFT's name or description, so code also checks the price against what it reads

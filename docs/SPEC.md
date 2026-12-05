@@ -35,7 +35,7 @@ Every thought and action is recorded on Hedera Consensus Service, encrypted for 
 | --- | --- | --- |
 | Watch | Code | One market-wide SentX event query every 15 s for all users, with a saved cursor |
 | Filter | Code | Collection, specific serials, seller account, price, traits, rarity, start and end time, caps and remaining allowance |
-| Study | Claude Opus 5.5 | Looks up evidence with read-only tools, says why it consults each one, gives a value range and a confidence |
+| Study | Claude Sonnet 5.5 (`LLM_STUDY_MODEL`) | Looks up evidence with read-only tools, says why it consults each one, gives a value range and a confidence |
 | Guard | Code | Re-checks price and availability, and applies limits the model cannot change |
 | Buy | Code | Pull exact HBAR, buy on SentX, deliver the NFT |
 | Record | Code | Encrypted messages on the user's HCS topic |
