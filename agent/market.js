@@ -126,6 +126,11 @@ export function createMarket({ sentx, mirror, now = Date.now }) {
       return (await getCatalog()).get(token) ?? null;
     },
 
+    /** Whether SentX trades this collection. Unknown counts as no. */
+    async isSupported(token) {
+      return Boolean((await getSupported())?.has(token));
+    },
+
     /** Picture, floor and cheapest listings, also for collections outside the ranking. */
     async getOverview(token) {
       const [known, listings] = await Promise.all([market.getCollection(token), market.getListings(token, { limit: 10 })]);

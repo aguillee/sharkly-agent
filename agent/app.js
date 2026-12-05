@@ -50,7 +50,7 @@ function limiter(max, windowMs) {
   };
 }
 
-export function createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, mirror, config, bus, pictures, traitShapes, now = Date.now }) {
+export function createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, mirror, config, bus, pictures, traitShapes, now = Date.now }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
@@ -415,6 +415,24 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     sendPicture(res, 'image/png', png);
   });
 
+  // ── Selling from the wallet ────────────────────────────────────
+
+  api.get('/my-nfts', async (req, res) => {
+    res.json({ nfts: await listings.mine(req.accountId) });
+  });
+
+  /** SentX prepares it and it is inspected here. The wallet signs it next. */
+  api.post('/listings', async (req, res) => {
+    const { action = 'list', token, serial, priceHbar } = req.body ?? {};
+    if (!['list', 'unlist'].includes(action)) return res.status(400).json({ error: 'Unknown action.' });
+    res.json(await listings.prepare(req.accountId, { action, token: String(token ?? ''), serial: Number(serial), priceHbar: Number(priceHbar) }));
+  });
+
+  api.post('/listings/:id/confirm', async (req, res) => {
+    const txId = req.body?.txId ? String(req.body.txId) : null;
+    res.json(await listings.confirm(req.accountId, req.params.id, txId));
+  });
+
   /** Emergency stop. It takes effect at once, before the user signs the revocation. */
   api.post('/stop', (req, res) => {
     db.run('UPDATE users SET stopped = 1 WHERE account_id = ?', req.accountId);
@@ -499,7 +517,8 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     const status = err.status ?? (err instanceof AuthError || err instanceof RuleError ? 400 : 500);
     if (status >= 500) console.error(`[api] ${req.method} ${req.path}: ${err.stack ?? err}`);
     if (res.headersSent) return res.end();
-    res.status(status).json({ error: status >= 500 ? 'Something failed on our side. Try again in a moment.' : err.message });
+    // Some errors from SentX or Hedera are worth showing as they are.
+    res.status(status).json({ error: status >= 500 && !err.shown ? 'Something failed on our side. Try again in a moment.' : err.message });
   });
   return app;
 }

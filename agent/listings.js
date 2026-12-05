@@ -1,0 +1,114 @@
+// Selling from the user's own wallet. The NFT never leaves it: the wallet signs a
+// permission for the SentX market over that one NFT, and SentX moves it only when
+// someone buys it. Taking the listing down removes that permission.
+//
+//   prepare (SentX builds it, we inspect it) → the wallet signs and sends it → confirm
+//   (we wait for Hedera to show it, then tell SentX)
+
+import { randomUUID } from 'node:crypto';
+import { Transaction } from '@hiero-ledger/sdk';
+import { hbarToTinybar, tinybarToHbar } from './hbar.js';
+import { inspectListing } from './listing-inspector.js';
+
+const PREPARED_MS = 10 * 60_000;
+const MAX_PRICE_HBAR = 10_000_000;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export class ListingError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+    this.shown = true;
+  }
+}
+
+export function createListings({ db, sentx, mirror, market, audit, config, now = Date.now, wait = sleep }) {
+  const get = (accountId, id) => db.get('SELECT * FROM listings WHERE id = ? AND account_id = ?', id, accountId);
+
+  async function prepare(accountId, { action, token, serial, priceHbar }) {
+    if (config.dryRun) throw new ListingError('This is a simulation, so nothing is listed on SentX.', 409);
+    if (!/^0\.0\.\d+$/.test(token) || !Number.isInteger(serial) || serial < 1) throw new ListingError('That NFT is not valid.');
+    if (action === 'list' && !(priceHbar >= 1 && priceHbar <= MAX_PRICE_HBAR)) throw new ListingError('Choose a price of at least 1 HBAR.');
+    if ((await mirror.getNftOwner(token, serial)) !== accountId) throw new ListingError('That NFT is not in your wallet.', 403);
+
+    const ask = { token_address: token, serial_number: serial, user_address: accountId };
+    const res = action === 'list' ? await sentx.requestListTx({ ...ask, price: priceHbar }) : await sentx.requestUnlistTx(ask);
+    if (!res.success) throw new ListingError(`SentX said: ${res.apimessage || 'no reason given'}`, 502);
+    const skip = Boolean(res.skipOnChainApprove);
+    const bytes = res.transBytes?.data ?? [];
+    if (!skip) {
+      if (!bytes.length) throw new ListingError('SentX did not send the transaction to sign.', 502);
+      inspectListing(Transaction.fromBytes(Uint8Array.from(bytes)), { action, owner: accountId, token, serial, market: config.sentxMarketAccount });
+    }
+    const id = randomUUID();
+    db.insert('listings', {
+      id, account_id: accountId, action, token, serial,
+      price_tb: action === 'list' ? hbarToTinybar(priceHbar) : null,
+      code: res.saleVerificationCode, state: 'prepared', created_at: now(), updated_at: now(),
+    });
+    return { id, skip, bytes: skip ? null : Buffer.from(bytes).toString('base64') };
+  }
+
+  /** The wallet sent it. Hedera must show it went through before SentX hears about it. */
+  async function confirm(accountId, id, txId) {
+    const l = get(accountId, id);
+    if (!l || l.state !== 'prepared') throw new ListingError('That listing is not waiting for a signature.', 404);
+    if (now() - l.created_at > PREPARED_MS) throw new ListingError('It took too long. Try again.', 410);
+    let transactionId = 'skip';
+    if (txId) {
+      if (!String(txId).startsWith(`${accountId}@`)) throw new ListingError('That transaction is not from your wallet.');
+      let result = null;
+      for (let i = 0; i < 15 && result === null; i++) {
+        result = await mirror.getTransactionResult(txId).catch(() => null);
+        if (result === null) await wait(2000);
+      }
+      if (result !== 'SUCCESS') {
+        db.run(`UPDATE listings SET state = 'failed', tx_id = ?, error = ?, updated_at = ? WHERE id = ?`, txId, result ?? 'not seen', now(), id);
+        throw new ListingError(result ? `Hedera answered ${result}.` : 'Hedera has not shown the signature yet. Try again in a minute.', 502);
+      }
+      transactionId = txId;
+    }
+    const ask = { saleVerificationCode: l.code, transactionId, user_address: accountId };
+    const res = l.action === 'list' ? await sentx.confirmList(ask) : await sentx.confirmUnlist(ask);
+    if (res?.success === false) {
+      db.run(`UPDATE listings SET state = 'failed', tx_id = ?, error = ?, updated_at = ? WHERE id = ?`, txId, res.apimessage ?? 'refused', now(), id);
+      throw new ListingError(`SentX said: ${res.apimessage || 'no reason given'}`, 502);
+    }
+    db.run(`UPDATE listings SET state = 'done', tx_id = ?, updated_at = ? WHERE id = ?`, txId, now(), id);
+    audit.record({
+      accountId,
+      type: l.action === 'list' ? 'nft_listed' : 'nft_unlisted',
+      data: { token: l.token, serial: l.serial, priceHbar: l.price_tb ? tinybarToHbar(l.price_tb) : null, tx: txId },
+    });
+    return { done: true, tx: txId };
+  }
+
+  /** What is in the wallet, in collections that trade on SentX, with what is listed. */
+  async function mine(accountId) {
+    const nfts = await mirror.getAccountNfts(accountId);
+    const tokens = [...new Set(nfts.map((n) => n.token))];
+    const known = new Map();
+    for (const token of tokens) {
+      const [collection, supported] = await Promise.all([market.getCollection(token), market.isSupported(token)]);
+      if (collection || supported) known.set(token, collection);
+    }
+    const prices = new Map(
+      db.all(`SELECT token, serial, price_tb FROM listings WHERE account_id = ? AND state = 'done' ORDER BY updated_at`, accountId)
+        .map((l) => [`${l.token}/${l.serial}`, l.price_tb]),
+    );
+    return nfts
+      .filter((n) => known.has(n.token))
+      .map((n) => {
+        const c = known.get(n.token);
+        const listed = n.spender === config.sentxMarketAccount;
+        const price = listed ? prices.get(`${n.token}/${n.serial}`) : null;
+        return {
+          token: n.token, serial: n.serial,
+          collection: c?.name ?? n.token, cover: c?.image ?? null, floor: c?.floor ?? null,
+          listed, priceHbar: price ? tinybarToHbar(price) : null,
+        };
+      });
+  }
+
+  return { prepare, confirm, mine };
+}

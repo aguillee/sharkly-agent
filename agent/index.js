@@ -13,6 +13,7 @@ import { loadConfig } from './config.js';
 import { openDb } from './db.js';
 import { createEngine } from './engine.js';
 import { createLedger } from './ledger.js';
+import { createListings } from './listings.js';
 import { createLlm } from './llm.js';
 import { createMarket } from './market.js';
 import { createMirror } from './mirror.js';
@@ -63,7 +64,8 @@ const pictures = createPictures({ db });
 const traitShapes = createTraitShapes({ db, market, fetchPicture: pictures });
 const rules = createRules({ llm, market, mirror, config, fetchImage: (image) => loadImage(image, { get: pictures }) });
 const showcase = createShowcase({ market, mirror });
-const app = createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, mirror, config, bus, pictures, traitShapes });
+const listings = createListings({ db, sentx, mirror, market, audit, config });
+const app = createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, mirror, config, bus, pictures, traitShapes });
 
 const server = app.listen(config.port, config.host, () => {
   const mode = config.dryRun ? 'DRY RUN, no transaction is sent' : `LIVE on ${config.network}`;

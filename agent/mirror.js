@@ -46,6 +46,18 @@ export function createMirror({ baseUrl, fetchImpl = fetch }) {
 
     getToken: (tokenId) => get(`tokens/${tokenId}`),
 
+    /** NFTs of an account, with the spender each serial is approved for. */
+    async getAccountNfts(accountId, { max = 300 } = {}) {
+      const nfts = [];
+      let path = `accounts/${accountId}/nfts?limit=100&order=desc`;
+      while (path && nfts.length < max) {
+        const res = await get(path);
+        nfts.push(...(res?.nfts ?? []).filter((n) => !n.deleted));
+        path = res?.links?.next?.replace(/^\/api\/v1\//, '') ?? null;
+      }
+      return nfts.slice(0, max).map((n) => ({ token: n.token_id, serial: n.serial_number, spender: n.spender ?? null }));
+    },
+
     async searchNftTokens(name, limit = 100) {
       const res = await get(`tokens?type=NON_FUNGIBLE_UNIQUE&limit=${limit}&name=${encodeURIComponent(name)}`);
       return res?.tokens ?? [];

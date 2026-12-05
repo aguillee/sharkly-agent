@@ -107,6 +107,21 @@ CREATE TABLE IF NOT EXISTS pictures (
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS listings (
+  id          TEXT PRIMARY KEY,
+  account_id  TEXT NOT NULL,
+  action      TEXT NOT NULL,
+  token       TEXT NOT NULL,
+  serial      INTEGER NOT NULL,
+  price_tb    INTEGER,
+  code        TEXT NOT NULL,
+  tx_id       TEXT,
+  state       TEXT NOT NULL,
+  error       TEXT,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS listings_account ON listings(account_id, token, serial);
 CREATE TABLE IF NOT EXISTS public_record (
   key         TEXT PRIMARY KEY,
   purchase_id TEXT NOT NULL,

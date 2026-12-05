@@ -68,6 +68,8 @@ export function loadConfig(env = process.env) {
       affiliateAccountId: env.HEDERA_AFFILIATE_ACCOUNT_ID,
       affiliatePrivateKey: env.HEDERA_AFFILIATE_PRIVATE_KEY,
     },
+    // The SentX account that moves a listed NFT when someone buys it.
+    sentxMarketAccount: env.SENTX_MARKET_ACCOUNT || '0.0.10479056',
     limits: {
       perPurchaseTinybar: hbarToTinybar(positive(env, 'MAX_HBAR_PER_PURCHASE', 200)),
       perDayTinybar: hbarToTinybar(positive(env, 'MAX_HBAR_PER_USER_DAY', 300)),
