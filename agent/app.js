@@ -568,6 +568,8 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
   api.get('/chats', (req, res) => res.json({ chats: chats.list(req.accountId) }));
   api.get('/chats/:id', (req, res) => res.json({ ...chats.get(req.accountId, req.params.id), closed: fees?.closed(req.accountId, req.params.id) ?? false }));
   /** Something in this chat went through: it stays to read and takes no more messages. */
+  /** The fee of a new chat, signed as a plain transfer in the wallet when there is no limit to take it from. */
+  api.post('/chats/:id/fee', async (req, res) => res.json(await fees.payInWallet(req.accountId, req.params.id, String(req.body?.txId ?? ''))));
   api.post('/chats/:id/close', (req, res) => res.json(fees ? fees.close(req.accountId, req.params.id) : { closed: false }));
   api.put('/chats/:id', express.json({ limit: '9mb' }), (req, res) => res.json(chats.save(req.accountId, req.params.id, req.body ?? {})));
   api.delete('/chats/:id', (req, res) => res.json({ deleted: chats.remove(req.accountId, req.params.id) }));
@@ -690,7 +692,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     if (status >= 500) console.error(`[api] ${req.method} ${req.path}: ${err.stack ?? err}`);
     if (res.headersSent) return res.end();
     // Some errors from SentX or Hedera are worth showing as they are.
-    res.status(status).json({ error: status >= 500 && !err.shown ? 'Something failed on our side. Try again in a moment.' : err.message });
+    res.status(status).json({ error: status >= 500 && !err.shown ? 'Something failed on our side. Try again in a moment.' : err.message, ...(err.code && status < 500 ? { code: err.code } : {}) });
   });
   return app;
 }

@@ -8,7 +8,7 @@ import {
   HederaJsonRpcMethod,
   HederaSessionEvent,
 } from '@hashgraph/hedera-wallet-connect';
-import { allowanceTransaction, associateTransaction, collectionTransaction, END_DAYS, endTransaction, sendTransaction } from './allowance.js';
+import { allowanceTransaction, associateTransaction, collectionTransaction, END_DAYS, endTransaction, sendTransaction, paymentTransaction } from './allowance.js';
 import { chooseWallet } from './connect.js';
 
 let connector;
@@ -94,6 +94,13 @@ export async function sendPrepared(settings, accountId, base64) {
 export async function associateToken(settings, accountId, token) {
   const signer = await getSigner(settings, accountId);
   const response = await associateTransaction({ owner: accountId, token }).executeWithSigner(signer);
+  return response.transactionId.toString();
+}
+
+/** Pays HBAR from the wallet to the agent, such as the fee of a new chat. Returns the transaction id. */
+export async function payAgent(settings, accountId, hbar, memo) {
+  const signer = await getSigner(settings, accountId);
+  const response = await paymentTransaction({ owner: accountId, to: settings.agentAccountId, hbar, memo }).executeWithSigner(signer);
   return response.transactionId.toString();
 }
 

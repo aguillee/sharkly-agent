@@ -120,6 +120,14 @@ export function createMirror({ baseUrl, fetchImpl = fetch }) {
       return main?.result ?? null;
     },
 
+    /** The result and the HBAR transfers of a transaction, or null while the mirror node knows nothing about it. */
+    async getHbarTransfers(transactionId) {
+      const res = await get(`transactions/${mirrorTxId(transactionId)}`);
+      const main = res?.transactions?.find((t) => t.nonce === 0) ?? res?.transactions?.[0];
+      if (!main) return null;
+      return { result: main.result, transfers: (main.transfers ?? []).map((t) => ({ account: t.account, amount: Number(t.amount) })) };
+    },
+
     /** Consensus time, in seconds, up to which the mirror node has data. */
     async getLatestTimestamp() {
       const res = await get('blocks?limit=1&order=desc');

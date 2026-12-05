@@ -5,16 +5,17 @@
 import { hbarToTinybar } from './hbar.js';
 
 export class FeeError extends Error {
-  constructor(message, status = 402) {
+  constructor(message, status = 402, code = null) {
     super(message);
     this.status = status;
     this.shown = true;
+    if (code) this.code = code;
   }
 }
 
 export const FEE_MEMO = 'Sharkly chat fee: running costs';
 
-export function createChatFees({ db, chain, mirror, audit, config, now = Date.now }) {
+export function createChatFees({ db, chain, mirror, audit, config, now = Date.now, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const feeHbar = Number(config.chatFeeHbar ?? 0);
   const busy = new Set();
   const rowOf = (accountId, chatId) => db.get('SELECT * FROM chat_fees WHERE chat_id = ? AND account_id = ?', chatId, accountId);
@@ -39,7 +40,8 @@ export function createChatFees({ db, chain, mirror, audit, config, now = Date.no
       const priceTinybar = hbarToTinybar(feeHbar);
       const { usable } = await mirror.getAllowance(accountId, config.agentAccountId).catch(() => ({ usable: 0 }));
       if (usable < priceTinybar) {
-        throw new FeeError(`Each new chat takes ${feeHbar} HBAR from your spending limit, only to pay what the agent spends running it. Set a spending limit in Wallet first.`);
+        // Without a limit to take it from, the wallet pays it as a plain transfer.
+        throw new FeeError(`Sign ${feeHbar} HBAR in your wallet to start this chat. It only pays what the agent spends running it.`, 402, 'pay_in_wallet');
       }
       const { txId, submit } = await chain.preparePull({ user: accountId, priceTinybar, memo: FEE_MEMO });
       // Saved before sending, so an answer that never comes is never charged twice.
@@ -65,7 +67,29 @@ export function createChatFees({ db, chain, mirror, audit, config, now = Date.no
     return { closed: true };
   }
 
+  /**
+   * The person paid the fee as a plain transfer from their wallet. Counted once Hedera shows
+   * it went through, from their account, to the agent, for at least the fee.
+   */
+  async function payInWallet(accountId, chatId, txId) {
+    if (!/^[0-9a-f-]{36}$/.test(String(chatId ?? ''))) throw new FeeError('That chat is not valid.', 400);
+    if (!/^0\.0\.\d+@\d+\.\d+$/.test(txId) || !txId.startsWith(`${accountId}@`)) throw new FeeError('That payment is not from your wallet.', 400);
+    if (db.get('SELECT 1 FROM chat_fees WHERE tx = ?', txId)) throw new FeeError('That payment already started a chat.', 409);
+    if (rowOf(accountId, chatId)) return { paid: true };
+    let seen = null;
+    for (let i = 0; i < 15 && !seen; i++) {
+      seen = await mirror.getHbarTransfers(txId).catch(() => null);
+      if (!seen) await wait(2000);
+    }
+    if (!seen) throw new FeeError('Hedera has not shown the payment yet. Try again in a minute.', 502);
+    const toAgent = seen.transfers.filter((t) => t.account === config.agentAccountId).reduce((sum, t) => sum + t.amount, 0);
+    if (seen.result !== 'SUCCESS' || toAgent < hbarToTinybar(feeHbar)) throw new FeeError('That payment did not reach the agent, so the chat did not start.', 400);
+    db.insert('chat_fees', { chat_id: chatId, account_id: accountId, tx: txId, state: 'paid_wallet', created_at: now() });
+    audit.record({ accountId, type: 'chat_fee', data: { chatId, hbar: feeHbar, tx: txId, how: 'wallet' } });
+    return { paid: true };
+  }
+
   const closed = (accountId, chatId) => Boolean(rowOf(accountId, chatId)?.closed);
 
-  return { feeHbar, charge, close, closed };
+  return { feeHbar, charge, payInWallet, close, closed };
 }

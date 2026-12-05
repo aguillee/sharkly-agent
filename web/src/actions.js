@@ -433,7 +433,26 @@ export async function send(text) {
     const sent = c.conversation.map(({ role, text: words, images: pictures }) => ({ role, text: words, ...(pictures ? { images: pictures } : {}) }));
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     c.chatId ??= crypto.randomUUID();
-    const result = await post('/orders/interpret', { conversation: sent, timeZone, chatId: c.chatId });
+    const ask = () => post('/orders/interpret', { conversation: sent, timeZone, chatId: c.chatId });
+    const result = await ask().catch(async (err) => {
+      if (err.code !== 'pay_in_wallet') throw err;
+      // No limit to take the fee from: the wallet pays it as a plain transfer, then Sharkly reads.
+      c.paying = true;
+      render();
+      try {
+        // Kept at once, so a slow answer from Hedera never leads to paying twice.
+        if (!c.feeTx) {
+          const { payAgent } = await wallet();
+          c.feeTx = await payAgent(walletSettings(), state.me.accountId, state.settings.chatFeeHbar, 'Sharkly chat fee: running costs');
+        }
+        await post(`/chats/${c.chatId}/fee`, { txId: c.feeTx });
+      } finally {
+        c.paying = false;
+      }
+      c.charged = state.settings.chatFeeHbar;
+      render();
+      return ask();
+    });
     // The server sends the lookups without times; the ones seen live carry them.
     const steps = (result.steps ?? []).map((x, i) => ({ ...x, ms: c.steps[i]?.ms }));
     c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [], steps, thoughtMs: Date.now() - c.since, choices: result.choices, suggested: result.suggested, reasoning: result.reasoning ?? [], sales: result.status === 'sell' ? result.sales ?? [] : null, sends: result.status === 'send' ? result.sends ?? [] : null });

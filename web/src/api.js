@@ -1,7 +1,8 @@
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code = null) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -17,7 +18,7 @@ async function request(path, body, method = body === undefined ? 'GET' : 'POST')
     throw new ApiError(0, 'No connection with Sharkly. Check your internet and try again.');
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error ?? 'Something failed. Try again.');
+  if (!res.ok) throw new ApiError(res.status, data.error ?? 'Something failed. Try again.', data.code ?? null);
   return data;
 }
 

@@ -191,7 +191,7 @@ const thinking = (c) =>
   h('div', { class: 'turn assistant working', role: 'status' }, avatar(true),
     h('div', { class: 'reply' },
       h('div', { class: 'run-card' },
-        h('div', { class: 'run-head' }, thinkingDots(), h('span', { class: 'shimmer' }, 'Thinking'),
+        h('div', { class: 'run-head' }, thinkingDots(), h('span', { class: 'shimmer' }, c.paying ? `Sign ${hbar(state.settings.chatFeeHbar)} in your wallet to start this chat` : 'Thinking'),
           h('span', { class: 'run-time', id: 'thinking-time' }, took(Date.now() - c.since))),
         c.steps.length > 0 && lookups(c.steps))));
 
@@ -293,7 +293,7 @@ const closedBar = () => h('div', { class: 'compose closed' },
 /** Under an empty chat: what starting it costs, and what that HBAR is for. */
 const feeNote = () => fee() > 0 && h('p', { class: 'small fee-note' }, state.settings.dryRun
   ? `In real mode each new chat costs ${hbar(fee())}, paid to the agent only to cover its running costs. This simulation charges nothing`
-  : `This chat costs ${hbar(fee())}, taken once from your limit and paid to the agent only to cover its running costs: the AI and the Hedera fees`);
+  : `This chat costs ${hbar(fee())}, paid once to the agent only to cover its running costs: the AI and the Hedera fees. It comes from your limit, or you sign it in your wallet if you have none`);
 
 function compose() {
   const c = state.composer;

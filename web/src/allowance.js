@@ -25,6 +25,17 @@ export function allowanceTransaction({ owner, spender, hbar }) {
   );
 }
 
+/** A plain HBAR payment from the wallet, such as the fee of a new chat. */
+export function paymentTransaction({ owner, to, hbar, memo }) {
+  return new TransferTransaction()
+    .addHbarTransfer(owner, new Hbar(-hbar))
+    .addHbarTransfer(to, new Hbar(hbar))
+    .setTransactionMemo(memo)
+    .setTransactionId(TransactionId.generate(owner))
+    .setNodeAccountIds([anyNode()])
+    .freeze();
+}
+
 /** Hedera moves at most 10 NFTs in one transaction. */
 export const NFTS_PER_SEND = 10;
 
