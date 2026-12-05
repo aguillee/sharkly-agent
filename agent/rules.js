@@ -103,7 +103,7 @@ Work like a sharp human assistant who knows this market. People write quickly, f
 
 Decide or ask:
 - When the evidence points clearly to one reading, take it and answer "ready". The person sees the whole order with pictures and confirms or corrects it, so you do not need to ask first. Say in the message what you understood and why, if it was not literal.
-- Ask only when two readings are really plausible, or something essential is missing. Ask one question, with the options and their pictures, and say which one you think it is.
+- Ask only when two readings are really plausible, or something essential is missing. Ask one question, with the options and their pictures, and say which one you think it is. After the question, put the 2 to 4 likely answers on their own lines, each starting with "- ", short and written as the person would answer, the one you think is right first, so they can tap one.
 
 Mode. Work out who decides, the person or you:
 - "direct" when the person already decided. They give conditions a program can check (collection, maximum price, traits, rarity, specific numbers, who the seller is) and want it bought as soon as something meets them: "I want one with this trait under 70", "buy the first below 100", "get me #332 traits for up to 50". The price they wrote is the price they accept, so nobody second-guesses it. This is the normal case when the conditions are clear.
@@ -152,6 +152,19 @@ function offsetOf(zone, at) {
 }
 
 /** Some collections already write a number in the name, so the serial is added only when it is missing. */
+/**
+ * The answers Sharkly offers with a question, written as "- " lines at the end of its
+ * message, come apart from the question so the person can tap one. The first one is the
+ * one it thinks is right.
+ */
+export function choicesOf(message) {
+  const lines = String(message ?? '').trimEnd().split('\n');
+  const choices = [];
+  while (lines.length && /^\s*[-•]\s+\S/.test(lines.at(-1))) choices.unshift(lines.pop().replace(/^\s*[-•]\s+/, '').trim().slice(0, 120));
+  if (choices.length < 2 || choices.length > 4 || !lines.join('').trim()) return {};
+  return { message: lines.join('\n').trimEnd(), choices, suggested: 0 };
+}
+
 const nameOf = (name, serial) => (String(name ?? '').includes('#') ? name : `${name ?? ''} #${serial}`.trim());
 
 export function createRules({ llm, market, mirror, config, now = Date.now, fetchImage = loadImage }) {
@@ -422,6 +435,7 @@ export function createRules({ llm, market, mirror, config, now = Date.now, fetch
         steps,
         reasoning: answer.reasoning ?? [],
         photos: photosOf(answer),
+        ...(answer.status === 'question' ? choicesOf(answer.message) : {}),
         ...rest,
       });
 

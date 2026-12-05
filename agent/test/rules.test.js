@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRules } from '../rules.js';
+import { choicesOf, createRules } from '../rules.js';
 import { quickReject, traitReject } from '../filter.js';
 import { findTraits, similarTraits } from '../traits.js';
 import { loadImage } from '../images.js';
@@ -241,4 +241,13 @@ test('an NFT already for sale at the same price is left as it is', async () => {
   const result = await build({ answer: { status: 'sell', message: 'ok', reasoning: [], photos: [], order: null, sales: [one(1079), one(1081)] } })
     .interpret([{ role: 'user', text: 'lista a 150 los que no tengo listados' }], { wallet });
   assert.deepEqual(result.sales.map((x) => x.serial), [1081]);
+});
+
+test('the answers offered with a question come apart from it, the likely one first', () => {
+  assert.deepEqual(choicesOf('Which collection?\n\n- Hashly Dragons\n- Dragon Sleepers\n- Something else'), {
+    message: 'Which collection?', choices: ['Hashly Dragons', 'Dragon Sleepers', 'Something else'], suggested: 0,
+  });
+  // A list inside the question, or a single option, stays as text.
+  assert.deepEqual(choicesOf('Which one?\n- only this'), {});
+  assert.deepEqual(choicesOf('- a\n- b'), {});
 });
