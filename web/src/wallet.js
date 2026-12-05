@@ -19,7 +19,7 @@ async function getConnector({ projectId, network }) {
   const created = new DAppConnector(
     {
       name: 'Sharkly',
-      description: 'An agent that hunts Hedera NFTs for you',
+      description: 'Your agent for Hedera NFTs, to buy and to sell',
       url: location.origin,
       icons: [`${location.origin}/sharkly-icon.png`],
     },

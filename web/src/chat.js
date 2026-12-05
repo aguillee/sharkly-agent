@@ -7,7 +7,7 @@ import { button, coverOf, explorer, facts, foldable, h, hbar, icon, iconButton, 
 const EXAMPLES = [
   ['Buy it as soon as it fits', 'A Hashly Dragon with the santuario shirt, up to 70 HBAR'],
   ['Let Sharkly judge', 'Find me a Wild Tiger that is worth its price, around 900 HBAR'],
-  ['One exact NFT', 'Hashly Dragon #238 if it goes for 60 HBAR or less'],
+  ['Sell one of yours', 'Sell my Hashly Dragon at a fair price'],
   ['Just ask', 'What are Hashly Dragons really selling for this month?'],
 ];
 
@@ -114,8 +114,8 @@ function compose() {
 
 const welcome = () => [
   h('div', { class: 'welcome' },
-    h('h1', {}, 'What are we hunting?'),
-    h('p', { class: 'lead' }, 'Describe an NFT and the most you would pay, or ask about any collection on SentX'),
+    h('h1', {}, 'Buy, sell or just ask'),
+    h('p', { class: 'lead' }, 'Describe an NFT and the most you would pay, ask to sell one from your wallet, or ask about any collection on SentX'),
     compose(),
     h('ul', { class: 'examples' }, EXAMPLES.map(([title, text]) =>
       h('li', {}, h('button', { type: 'button', onClick: () => suggest(text) }, h('span', { class: 'small' }, title), text)))),

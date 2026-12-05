@@ -1,16 +1,18 @@
 # 🦈 Sharkly
 
-**Say which NFT you want and Sharkly hunts it for you on Hedera.**
+**Sharkly is your agent for Hedera NFTs: it buys what you ask for and lists yours at your price.**
 
-Connect your wallet, set a spending limit and tell it what you want, in your own words or with a photo.
-An agent then watches [SentX](https://sentx.io) day and night, buys for you and sends the NFT to your wallet.
+Connect your wallet and tell it what you want, in your own words or with a photo. To buy, it watches
+[SentX](https://sentx.io) day and night within a spending limit Hedera enforces and sends the NFT to your wallet. To sell,
+it finds the NFT in your wallet, shows the offers that would buy it now and lists it at your price once your wallet signs.
 Each reason behind each decision is in your panel and, encrypted for you, on Hedera.
 
-You choose who decides, just by how you ask:
+You choose what it does, just by how you ask:
 
 - *"A Hashly Dragon with the beer helmet, up to 90 HBAR"*: the conditions are clear, so it **buys the first one that meets them**.
 - *"Find me a Wild Tiger that is worth its price, around 900 HBAR"*: it **studies each one** and buys only at a fair price.
 - *"Hashly Dragon #238 for 60 HBAR or less"*: it waits for **that exact NFT**.
+- *"Sell my dragon 1079, at a fair price"*: it **suggests a price** from real sales and lists it on SentX when you sign.
 - *"What are Hashly Dragons really selling for?"*: it **answers with real sales** and buys nothing.
 
 Entry for **ETHGlobal Agentic Markets**, Continuity Track, *Built on Hedera*.

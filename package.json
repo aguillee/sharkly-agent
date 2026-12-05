@@ -1,7 +1,7 @@
 {
   "name": "sharkly-agent",
   "version": "2.0.0-beta.1",
-  "description": "Sharkly: an AI agent that hunts Hedera NFTs on SentX for you, within a spending limit enforced by Hedera.",
+  "description": "Sharkly: your AI agent for Hedera NFTs on SentX. It buys within a spending limit enforced by Hedera and lists your NFTs at your price, signed by your wallet.",
   "type": "module",
   "main": "agent/index.js",
   "scripts": {
