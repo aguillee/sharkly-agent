@@ -194,6 +194,14 @@ export async function loadNfts() {
 export const sellFromChat = (sale) =>
   sellNft(sale, sale.action ?? 'list', sale.priceHbar, () => { sale.done = true; saveChat(); });
 
+/** Several sales from one message: the wallet asks for each one in turn, and it stops at the first one left unsigned. */
+export async function sellAllFromChat(sales) {
+  for (const sale of sales.filter((x) => !x.done)) {
+    await sellFromChat(sale);
+    if (!sale.done) break;
+  }
+}
+
 export function openNft(n) {
   state.sellPrice = null;
   state.selling = state.selling === nftKey(n) ? null : nftKey(n);
@@ -279,8 +287,9 @@ export async function send(text) {
   render();
   try {
     const sent = c.conversation.map(({ role, text: words, images: pictures }) => ({ role, text: words, ...(pictures ? { images: pictures } : {}) }));
-    const result = await post('/orders/interpret', { conversation: sent });
-    c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [], steps: result.steps ?? [], reasoning: result.reasoning ?? [], sale: result.status === 'sell' ? result.sale : null });
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const result = await post('/orders/interpret', { conversation: sent, timeZone });
+    c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [], steps: result.steps ?? [], reasoning: result.reasoning ?? [], sales: result.status === 'sell' ? result.sales ?? [] : null });
     c.draft = result.status === 'ready' ? result.order : null;
     c.mode = c.draft?.spec.mode ?? null;
     await saveChat();

@@ -8,6 +8,7 @@ const STATUS = { active: 'Hunting', paused: 'Paused', completed: 'Completed', ex
 export function statusOf(order) {
   if (order.status !== 'active') return [order.status, STATUS[order.status]];
   if (state.me.stopped) return ['waiting', 'Stopped'];
+  if (order.spec?.startsAt && order.spec.startsAt > Date.now()) return ['waiting', `Starts ${time(order.spec.startsAt)}`];
   return order.waitingFor ? ['waiting', 'Waiting'] : ['active', STATUS.active];
 }
 

@@ -1,5 +1,5 @@
-import { attach, confirmDraft, newChat, sellFromChat, send, suggest } from './actions.js';
-import { date, readable } from './format.js';
+import { attach, confirmDraft, newChat, sellAllFromChat, sellFromChat, send, suggest } from './actions.js';
+import { date, readable, time } from './format.js';
 import { photoSrc, pictureFiles } from './photos.js';
 import { render, state } from './store.js';
 import { button, coverOf, explorer, facts, foldable, h, hbar, icon, iconButton, link, lookups, picture, pulseLine, spotlight, titleOf, understanding } from './ui.js';
@@ -42,6 +42,10 @@ function message(m, last, index) {
       shown.length > 0 && h('div', { class: `shown n${shown.length}` }, shown.map((p) =>
         h('figure', {}, spotlight(p.image, p.trait, readable(p.label), 640), h('figcaption', {}, readable(p.label))))),
       m.sale && saleCard(m.sale),
+      m.sales?.length > 0 && h('div', { class: 'sale-list' },
+        m.sales.map(saleCard),
+        m.sales.filter((x) => !x.done && (x.action === 'unlist' || x.priceHbar)).length > 1 &&
+          button(m.sales.every((x) => x.action === 'unlist') ? `Take all ${m.sales.length} off sale` : `Sell all ${m.sales.filter((x) => !x.done).length}`, () => sellAllFromChat(m.sales), { kind: 'primary', name: 'sell-all' })),
       (m.reasoning?.length > 0 || m.steps?.length > 0) && foldable(`turn-${index}`, 'How it worked this out', understanding(m)),
     ));
 }
@@ -97,7 +101,7 @@ function draftPanel(draft) {
     h('div', { class: 'draft-action' },
       !state.settings.dryRun && left !== undefined && left < spec.maxPriceHbar && h('p', { class: 'small warn-text' }, `Your limit has ${hbar(left)} left, so it can only buy up to that`),
       button('Confirm and start', confirmDraft, { kind: 'primary wide', name: 'confirm' }),
-      h('p', { class: 'small' }, `It works until ${date(spec.expiresAt)}, also with this page closed`),
+      h('p', { class: 'small' }, spec.startsAt ? `It starts ${time(spec.startsAt)} and works until ${date(spec.expiresAt)}, also with this page closed` : `It works until ${date(spec.expiresAt)}, also with this page closed`),
     ),
   );
 }

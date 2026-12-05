@@ -2,7 +2,7 @@
 
 import { act } from './actions.js';
 import { h, link } from './dom.js';
-import { date, hbar, nftName, plain, readable, readingText } from './format.js';
+import { date, hbar, nftName, plain, readable, readingText, time } from './format.js';
 import { icon } from './icons.js';
 import { picture } from './picture.js';
 import { state } from './store.js';
@@ -67,6 +67,7 @@ export function facts(spec, { mode = spec.mode, sayMode = true } = {}) {
     fact('How many', String(spec.quantity)),
     sayMode && mode && fact('Buys', MODE[mode]),
     mode !== 'direct' && fact('Price', spec.minDiscountPercent ? `${plain(spec.minDiscountPercent)} % below its value` : 'Fair for its value'),
+    spec.startsAt && fact('Starts', time(spec.startsAt)),
     fact('Until', date(spec.expiresAt)),
     spec.preferences && fact('Also', spec.preferences),
   );

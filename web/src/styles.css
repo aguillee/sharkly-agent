@@ -785,3 +785,4 @@ blockquote { font-size: 15px; line-height: 23px; }
 .side-orders li > button.side-chat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 7px 8px; }
 .side-chat-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
 .side-orders li:hover > button.side-chat { padding-right: 40px; }
+.sale-list { display: grid; gap: 10px; justify-items: start; }
