@@ -53,10 +53,16 @@ function chatItem(c) {
       h('div', { class: 'row' }, button('Delete', () => deleteChat(c.id), { kind: 'stop', name: 'delete-chat' }), button('Keep', () => { state.deletingChat = null; render(); }, { kind: 'quiet' })));
   }
   if (state.renamingChat === c.id) {
-    const input = h('input', { class: 'side-rename', value: c.title, 'aria-label': 'Name of this chat', maxLength: 80,
-      onKeydown: (e) => { if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') { input.dataset.cancel = '1'; input.blur(); } },
-      onBlur: () => renameChat(c.id, input.dataset.cancel ? null : input.value) });
-    requestAnimationFrame(() => { input.focus(); input.select(); });
+    // The page redraws while the person types, so the words live in the state, and the
+    // name is chosen only the first time the field appears.
+    const first = state.renameText === null;
+    if (first) state.renameText = c.title;
+    const input = h('input', { class: 'side-rename', value: state.renameText, 'aria-label': 'Name of this chat', maxLength: 80,
+      onInput: (e) => { state.renameText = e.target.value; },
+      onKeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); done(state.renameText); } if (e.key === 'Escape') done(null); },
+      onBlur: (e) => { if (e.target.isConnected) done(state.renameText); } });
+    const done = (title) => { state.renameText = null; renameChat(c.id, title); };
+    requestAnimationFrame(() => { input.focus(); if (first) input.select(); else input.setSelectionRange(input.value.length, input.value.length); });
     return h('li', {}, input);
   }
   return h('li', {}, h('button', { type: 'button', class: `side-chat${open ? ' selected' : ''}`, 'aria-current': open ? 'page' : null, title: 'Double-click to rename',
