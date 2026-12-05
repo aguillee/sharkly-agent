@@ -14,6 +14,9 @@ export const state = {
   checking: false,
   editLimit: false,
   deleting: null, // id of the order about to be deleted
+  nfts: null, // what is in the wallet, in collections that trade on SentX
+  nftInfo: {}, // name and picture of each NFT, filled in one by one
+  selling: null, // "token/serial" open to sell
   notice: null,
   busy: null,
 };

@@ -1,7 +1,7 @@
 // HashPack and other Hedera wallets through WalletConnect. Loaded on demand,
 // because the Hedera SDK is heavy and most visits do not need to sign anything.
 
-import { LedgerId } from '@hiero-ledger/sdk';
+import { LedgerId, Transaction } from '@hiero-ledger/sdk';
 import {
   DAppConnector,
   HederaChainId,
@@ -61,6 +61,14 @@ export async function scheduleEnd(settings, accountId) {
   const signer = await getSigner(settings, accountId);
   const at = new Date(Date.now() + END_DAYS * 86_400_000);
   const tx = endTransaction({ owner: accountId, spender: settings.agentAccountId, at });
+  const response = await tx.executeWithSigner(signer);
+  return response.transactionId.toString();
+}
+
+/** Signs and sends a transaction prepared by SentX and already checked by Sharkly. */
+export async function sendPrepared(settings, accountId, base64) {
+  const signer = await getSigner(settings, accountId);
+  const tx = Transaction.fromBytes(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));
   const response = await tx.executeWithSigner(signer);
   return response.transactionId.toString();
 }

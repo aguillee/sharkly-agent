@@ -50,6 +50,7 @@ export function sidebar() {
       icon('chat'), view !== 'chat' && state.composer.conversation.length ? 'Back to the chat' : 'New chat'),
     orderNav(),
     h('div', { class: 'side-end' },
+      h('button', { type: 'button', ...current(view === 'nfts'), onClick: () => go('nfts') }, icon('image'), h('span', { class: 'side-order' }, h('span', {}, 'Your NFTs'), h('span', { class: 'small' }, 'See them and sell them'))),
       h('button', { type: 'button', ...current(view === 'account'), onClick: () => go('account') }, icon('wallet'), h('span', { class: 'side-order' }, h('span', {}, 'Wallet and limit'), h('span', { class: 'small' }, walletLine()))),
       stopButton()));
 }
@@ -64,5 +65,6 @@ export function phoneTabs() {
     tab('chat', 'chat', 'Chat'),
     tab('live', 'pulse', 'Live'),
     first && tab('order', 'target', 'Orders', () => openOrder(first).catch(() => {})),
+    tab('nfts', 'image', 'NFTs'),
     tab('account', 'wallet', 'Wallet'));
 }

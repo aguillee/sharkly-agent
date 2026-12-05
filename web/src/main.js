@@ -6,6 +6,7 @@ import { openedDialog } from './dialog.js';
 import { h } from './dom.js';
 import { landing } from './landing.js';
 import { liveView } from './live.js';
+import { nftsView } from './nfts.js';
 import { orderView } from './order.js';
 import { orderNav, phoneTabs, phoneTop, sidebar } from './shell.js';
 import { render, setRender, state } from './store.js';
@@ -17,6 +18,7 @@ const views = {
   chat: chatView,
   live: liveView,
   account: accountView,
+  nfts: nftsView,
   order: () => (state.detail ? orderView() : chatView()),
 };
 
@@ -25,7 +27,7 @@ const panel = () => [
   h('div', { class: 'panel' },
     sidebar(),
     h('div', { class: `content on-${state.view}` },
-      state.view !== 'order' && state.view !== 'account' && notice(),
+      !['order', 'account', 'nfts'].includes(state.view) && notice(),
       state.view === 'order' && state.orders.length > 1 && h('div', { class: 'phone-orders' }, orderNav()),
       views[state.view]())),
   phoneTabs(),

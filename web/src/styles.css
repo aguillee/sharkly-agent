@@ -447,3 +447,12 @@ details[open] > summary { margin-bottom: 8px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Your NFTs */
+.sell { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 40px; align-items: start; padding-bottom: 40px; border-bottom: 1px solid var(--line); }
+.sell-picture .picture { aspect-ratio: 1; height: auto; border-radius: 8px; }
+.sell-form { display: grid; gap: 16px; align-content: start; }
+.sell-form input { width: 160px; }
+.wallet-nfts li.selected .shelf-name { text-decoration: underline; }
+.wallet-nfts .for-sale { color: var(--text); }
+@media (max-width: 760px) { .sell { grid-template-columns: 1fr; gap: 24px; } }

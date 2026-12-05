@@ -45,6 +45,7 @@ export function go(view) {
   state.view = view;
   state.notice = null;
   render();
+  if (view === 'nfts') loadNfts().catch((err) => ((state.notice = { kind: 'error', text: err.message }), render()));
   window.scrollTo(0, 0);
   if (view === 'chat') focusField();
 }
@@ -122,6 +123,43 @@ async function signEnd(before = '') {
 }
 
 export const setEnd = () => act('end', () => signEnd());
+
+// ── Selling from the wallet ──────────────────────────────────────
+
+export const nftKey = (n) => `${n.token}/${n.serial}`;
+
+export async function loadNfts() {
+  state.nfts = (await get('/my-nfts')).nfts;
+  render();
+  // Pictures come one by one, the ones on screen first.
+  for (const n of state.nfts.slice(0, 60)) {
+    if (state.nftInfo[nftKey(n)]) continue;
+    state.nftInfo[nftKey(n)] = await get(`/nft?token=${n.token}&serial=${n.serial}`).catch(() => ({}));
+    if (state.view === 'nfts') render();
+  }
+}
+
+export function openNft(n) {
+  state.selling = state.selling === nftKey(n) ? null : nftKey(n);
+  state.notice = null;
+  render();
+  document.getElementById('sell-price')?.focus();
+}
+
+/** Lists the NFT on SentX at this price, or takes it down. The wallet signs, and SentX hears once Hedera shows it. */
+export const sellNft = (n, action, priceHbar) =>
+  act(action === 'list' ? 'sell' : 'unsell', async () => {
+    const prepared = await post('/listings', { action, token: n.token, serial: n.serial, priceHbar });
+    let txId = null;
+    if (!prepared.skip) {
+      const { sendPrepared } = await wallet();
+      txId = await sendPrepared(walletSettings(), state.me.accountId, prepared.bytes);
+    }
+    await post(`/listings/${prepared.id}/confirm`, { txId });
+    const name = `${n.collection} #${n.serial}`;
+    state.notice = { kind: 'ok', text: action === 'list' ? `${name} is for sale on SentX at ${hbar(priceHbar)}. It stays in your wallet until someone buys it.` : `${name} is no longer for sale.` };
+    state.nfts = (await get('/my-nfts')).nfts;
+  });
 
 export const stopEverything = () =>
   act('stop', async () => {
