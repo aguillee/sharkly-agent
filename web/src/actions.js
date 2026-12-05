@@ -11,6 +11,7 @@ const walletSettings = () => ({
   projectId: state.settings.walletConnectProjectId,
   network: state.settings.network,
   agentAccountId: state.settings.agentAccountId,
+  sentxMarketAccount: state.settings.sentxMarketAccount,
 });
 
 /** Runs an action, blocks its button meanwhile and shows any error. */
@@ -215,6 +216,18 @@ export const sellFromChat = (sale) =>
 export const sellAllFromChat = (sales) =>
   act('sell', async () => {
     const left = sales.filter((x) => !x.done && (x.action === 'unlist' || x.priceHbar));
+    // Several of one collection that SentX cannot move yet: one signature for the collection.
+    const tokens = [...new Set(left.filter((x) => x.action !== 'unlist' && !x.collectionApproved).map((x) => x.token))]
+      .filter((t) => left.filter((x) => x.token === t && x.action !== 'unlist').length > 1);
+    for (const token of tokens) {
+      const name = left.find((x) => x.token === token).collection;
+      state.notice = { kind: 'ok', text: `Sign once in your wallet so SentX can list your ${name}, instead of once for each one` };
+      render();
+      const { approveCollection } = await wallet();
+      await approveCollection(walletSettings(), state.me.accountId, token);
+      for (let i = 0; i < 15 && !(await get(`/collection-approved?token=${token}`)).approved; i++) await new Promise((r) => setTimeout(r, 2000));
+      for (const x of left) if (x.token === token) x.collectionApproved = true;
+    }
     for (const [i, sale] of left.entries()) {
       state.notice = { kind: 'ok', text: `${i + 1} of ${left.length}: ${sale.collection} #${sale.serial}` };
       render();
@@ -252,6 +265,14 @@ async function oneSale(n, action, priceHbar) {
     n.listed = false;
   }
   const prepared = await post('/listings', { action, token: n.token, serial: n.serial, priceHbar });
+  // The collection is already approved for SentX: first without a signature, which saves its fee.
+  if (!prepared.skip && prepared.approvedForAll) {
+    const tried = await post(`/listings/${prepared.id}/confirm`, { txId: null });
+    if (!tried.needsSignature) {
+      n.listed = action === 'list';
+      return;
+    }
+  }
   let txId = null;
   if (!prepared.skip) {
     const { sendPrepared } = await wallet();

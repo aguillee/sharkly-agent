@@ -23,6 +23,18 @@ export function allowanceTransaction({ owner, spender, hbar }) {
 }
 
 /**
+ * Lets the SentX market move any NFT of one collection when someone buys it, as SentX
+ * itself asks when listing from its website. One signature instead of one per NFT.
+ */
+export function collectionTransaction({ owner, token, market }) {
+  return new AccountAllowanceApproveTransaction()
+    .approveTokenNftAllowanceAllSerials(token, owner, market)
+    .setTransactionId(TransactionId.generate(owner))
+    .setNodeAccountIds([anyNode()])
+    .freeze();
+}
+
+/**
  * Asks Hedera to set the allowance to zero on a date. The wallet signs it now,
  * and the network runs it by itself on that date, with no help from Sharkly.
  */

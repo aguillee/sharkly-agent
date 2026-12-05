@@ -8,7 +8,7 @@ import {
   HederaJsonRpcMethod,
   HederaSessionEvent,
 } from '@hashgraph/hedera-wallet-connect';
-import { allowanceTransaction, END_DAYS, endTransaction } from './allowance.js';
+import { allowanceTransaction, collectionTransaction, END_DAYS, endTransaction } from './allowance.js';
 import { chooseWallet } from './connect.js';
 
 let connector;
@@ -86,6 +86,14 @@ export async function scheduleEnd(settings, accountId) {
 export async function sendPrepared(settings, accountId, base64) {
   const signer = await getSigner(settings, accountId);
   const tx = Transaction.fromBytes(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));
+  const response = await tx.executeWithSigner(signer);
+  return response.transactionId.toString();
+}
+
+/** One signature that lets SentX list every NFT of this collection. */
+export async function approveCollection(settings, accountId, token) {
+  const signer = await getSigner(settings, accountId);
+  const tx = collectionTransaction({ owner: accountId, token, market: settings.sentxMarketAccount });
   const response = await tx.executeWithSigner(signer);
   return response.transactionId.toString();
 }
