@@ -35,10 +35,26 @@ async function getConnector({ projectId, network }) {
   return connector;
 }
 
+/** A session the browser kept but the wallet may have closed or let expire. */
+function alive(dapp, signer) {
+  try {
+    const session = dapp.walletConnectClient?.session.get(signer.topic);
+    return Boolean(session) && session.expiry * 1000 > Date.now() + 60_000;
+  } catch {
+    return false;
+  }
+}
+
 /** Returns the signer of the connected account, opening the wallet dialog if needed. */
-async function getSigner(settings, accountId) {
+async function getSigner(settings, accountId, { fresh = false } = {}) {
   const dapp = await getConnector(settings);
-  const find = () => dapp.signers.findLast((s) => !accountId || s.getAccountId().toString() === accountId);
+  // Signing in starts from a clean slate: an old session the wallet no longer answers
+  // would leave the connection waiting forever.
+  if (fresh && (dapp.signers.length || dapp.walletConnectClient?.core.pairing.getPairings().length)) {
+    await Promise.race([dapp.disconnectAll().catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+    dapp.signers = [];
+  }
+  const find = () => dapp.signers.findLast((s) => (!accountId || s.getAccountId().toString() === accountId) && alive(dapp, s));
   if (!find()) await chooseWallet(dapp, settings.network);
   const signer = find();
   if (!signer) throw new Error(`Choose account ${accountId} in your wallet.`);
@@ -46,7 +62,7 @@ async function getSigner(settings, accountId) {
 }
 
 export async function connectAccount(settings) {
-  return (await getSigner(settings)).getAccountId().toString();
+  return (await getSigner(settings, undefined, { fresh: true })).getAccountId().toString();
 }
 
 export async function signMessage(settings, accountId, message) {
@@ -82,6 +98,18 @@ export async function approveAllowance(settings, accountId, hbar) {
   return response.transactionId.toString();
 }
 
-export async function disconnect() {
-  await connector?.disconnectAll().catch(() => {});
+/**
+ * Closes every session with the wallet and forgets them in this browser, so the next
+ * connection starts clean without clearing the cache by hand.
+ */
+export async function disconnect(settings) {
+  const dapp = connector ?? (settings ? await getConnector(settings).catch(() => null) : null);
+  connector = null;
+  await Promise.race([dapp?.disconnectAll().catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+  for (const key of Object.keys(localStorage)) if (/wc@2|walletconnect|wc_|wallet_connect/i.test(key)) localStorage.removeItem(key);
+  await new Promise((resolve) => {
+    const request = indexedDB.deleteDatabase('WALLET_CONNECT_V2_INDEXED_DB');
+    request.onsuccess = request.onerror = request.onblocked = resolve;
+    setTimeout(resolve, 2000);
+  });
 }

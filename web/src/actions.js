@@ -134,7 +134,7 @@ export const signIn = () =>
 
 export async function signOut() {
   await post('/auth/logout').catch(() => {});
-  (await wallet().catch(() => null))?.disconnect();
+  await (await wallet().catch(() => null))?.disconnect(walletSettings());
   location.reload();
 }
 
