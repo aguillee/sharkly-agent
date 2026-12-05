@@ -281,7 +281,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
       leftToSpendHbar: allowance && tinybarToHbar(allowance.usable),
       orders: orders.map(viewOrder).map(({ spec, ...o }) => ({
         rule: o.rule, status: o.status, waitingFor: o.waitingFor, collection: spec.collection, token: spec.token, mode: spec.mode, maxPriceHbar: spec.maxPriceHbar,
-        quantity: spec.quantity, bought: o.bought, studied: o.studied, movementsInCollection: o.movements,
+        quantity: spec.quantity, bought: o.bought + (spec.alreadyBought ?? 0), studied: o.studied, movementsInCollection: o.movements,
       })),
       latest: db
         .all(`SELECT * FROM events WHERE account_id = ? AND type IN ('study', 'match', 'listing_discarded', 'nft_delivered', 'refunded') ORDER BY id DESC LIMIT 12`, accountId)
@@ -390,6 +390,12 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     const replaced = req.body?.replaces
       ? db.get(`SELECT * FROM orders WHERE id = ? AND account_id = ? AND status IN ${LIVE_STATES}`, String(req.body.replaces), req.accountId)
       : null;
+    if (replaced) {
+      // A changed order carries what the old one already bought, so "buy 3" stays 3 in all.
+      const { n } = db.get(`SELECT COUNT(*) n FROM purchases WHERE order_id = ? AND state NOT IN ('failed','refunded')`, replaced.id);
+      spec.alreadyBought = n + (JSON.parse(replaced.spec_json).alreadyBought ?? 0);
+      if (spec.alreadyBought >= spec.quantity) throw new HttpError(409, `That order already bought ${spec.alreadyBought}, as many as this one asks for. Raise the quantity to buy more.`);
+    }
     db.tx(() => {
       if (replaced) db.run(`UPDATE orders SET status = 'cancelled' WHERE id = ?`, replaced.id);
       const { n } = db.get(`SELECT COUNT(*) n FROM orders WHERE account_id = ? AND status IN ${LIVE_STATES}`, req.accountId);

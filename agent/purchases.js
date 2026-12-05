@@ -91,7 +91,8 @@ export function createPurchases({ db, chain, mirror, market, audit, config, now 
   function completeOrder(orderId) {
     const order = db.get('SELECT * FROM orders WHERE id = ?', orderId);
     const { n } = db.get(`SELECT COUNT(*) n FROM purchases WHERE order_id = ? AND state = 'delivered'`, orderId);
-    if (order.status === 'completed' || n < JSON.parse(order.spec_json).quantity) return;
+    const spec = JSON.parse(order.spec_json);
+    if (order.status === 'completed' || n + (spec.alreadyBought ?? 0) < spec.quantity) return;
     db.run(`UPDATE orders SET status = 'completed' WHERE id = ?`, orderId);
     audit.record({ accountId: order.account_id, orderId, type: 'order_completed', data: { bought: n } });
   }
@@ -200,7 +201,7 @@ export function createPurchases({ db, chain, mirror, market, audit, config, now 
         `SELECT COUNT(*) taken FROM purchases WHERE order_id = ? AND state NOT IN ('failed','refunded','refund_due','refunding')`,
         order.id,
       );
-      if (taken >= spec.quantity) return 'order_filled';
+      if (taken + (spec.alreadyBought ?? 0) >= spec.quantity) return 'order_filled';
       const { spent } = db.get(
         `SELECT COALESCE(SUM(price_tb), 0) spent FROM purchases WHERE account_id = ? AND created_at > ? AND state NOT IN ('failed','refunded')`,
         order.account_id,

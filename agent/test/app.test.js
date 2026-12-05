@@ -183,6 +183,19 @@ test('changing an order goes back to its chat with the same conditions, and savi
   assert.equal((await call(`/orders/${order.id}/redraft`, {})).status, 409);
 });
 
+test('a changed order keeps counting what the old one bought', async (t) => {
+  const { db, session } = await setup(t);
+  const call = session('0.0.42');
+  const { order } = (await call('/orders/interpret', say('x'))).body;
+  await call(`/orders/${order.id}/confirm`, {});
+  db.insert('studies', { id: 's1', order_id: order.id, account_id: '0.0.42', token: '0.0.7', serial: 1, price_tb: 1e8, status: 'done', created_at: 0 });
+  db.insert('purchases', { id: 'p1', study_id: 's1', order_id: order.id, account_id: '0.0.42', token: '0.0.7', serial: 1, price_tb: 1e8, state: 'delivered', created_at: 0, updated_at: 0 });
+  const { order: draft } = (await call(`/orders/${order.id}/redraft`, {})).body;
+  const res = await call(`/orders/${draft.id}/confirm`, { replaces: order.id });
+  assert.equal(res.status, 409);
+  assert.match(res.body.error, /already bought 1/);
+});
+
 test('pause, resume and the emergency stop', async (t) => {
   const { db, session } = await setup(t);
   const call = session('0.0.42');
