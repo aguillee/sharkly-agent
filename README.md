@@ -108,7 +108,7 @@ flowchart TD
   server and the minimum confidence. If the model declines or fails, nothing is bought.
 - A seller can write anything in an NFT's name or description, so code also checks the price against what it reads
   itself: never above the collection's highest real sale of the last 30 days or, with no sales, above the cheapest listing.
-- Each account has a daily share of the model, and the server a daily total, so a few accounts cannot use up the budget.
+- Each account has a daily share of the model, and the server a daily total, so a few accounts cannot use up the budget. The sidebar shows how much of today's share is used, and it fills as the person chats and as orders study.
 
 ### Purchases that survive a crash
 
