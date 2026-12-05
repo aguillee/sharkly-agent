@@ -65,20 +65,39 @@ function chatItem(c) {
     iconButton('trash', `Delete ${c.title}`, () => { state.deletingChat = c.id; render(); }));
 }
 
+const LIVE = ['active', 'paused'];
+
+/** A finished order in a few words: what it got, never the bare word "Completed". */
+function finishedText(o) {
+  const got = (o.bought ?? 0) + (o.spec.alreadyBought ?? 0);
+  if (!got) return o.status === 'cancelled' ? 'Cancelled, none bought' : 'None bought';
+  return o.spentHbar ? `${got} bought · ${hbar(o.spentHbar)}` : `${got} bought`;
+}
+
+function finishedItem(o) {
+  if (state.deleting === o.id) return orderItem(o);
+  const open = state.view === 'order' && state.detail?.order.id === o.id;
+  return h('li', {}, h('button', { type: 'button', ...current(open), class: `side-done${open ? ' selected' : ''}`, onClick: () => openOrder(o.id).catch(() => {}) },
+    picture(coverOf(o.spec).image, '', 80),
+    h('span', { class: 'side-chat-title' }, titleOf(o.spec)), h('span', { class: 'small' }, finishedText(o))),
+    iconButton('trash', `Delete ${titleOf(o.spec)}`, () => { state.deleting = o.id; render(); }));
+}
+
 /**
- * Each chat with the orders it turned into right under it, so an order is never apart from
- * the conversation that made it. Orders from before chats were kept stay on their own.
+ * What is working now comes first, then the chats, and the finished orders stay folded away
+ * at the end: they are history, and each one still opens from its own chat.
  */
 function sideLists() {
-  const chatIds = new Set(state.chats.map((c) => c.id));
-  const loose = state.orders.filter((o) => !o.chatId || !chatIds.has(o.chatId));
-  const chatWithOrders = (c) => {
-    const own = state.orders.filter((o) => o.chatId === c.id);
-    return [chatItem(c), own.length > 0 && h('li', { class: 'side-nested' }, h('ul', {}, own.map(orderItem)))];
-  };
+  const live = state.orders.filter((o) => LIVE.includes(o.status));
+  const done = state.orders.filter((o) => !LIVE.includes(o.status));
+  const open = state.showFinished || (state.view === 'order' && done.some((o) => o.id === state.detail?.order.id));
   return (state.orders.length > 0 || state.chats.length > 0) && h('nav', { class: 'side-orders', 'aria-label': 'Your chats and orders', 'data-keep-scroll': 'orders' },
-    state.chats.length > 0 && [h('p', { class: 'side-label small' }, 'Chats'), h('ul', {}, state.chats.map(chatWithOrders))],
-    loose.length > 0 && [h('p', { class: 'side-label small' }, 'Other orders'), h('ul', {}, loose.map(orderItem))]);
+    live.length > 0 && [h('p', { class: 'side-label small' }, 'Working now'), h('ul', {}, live.map(orderItem))],
+    state.chats.length > 0 && [h('p', { class: 'side-label small' }, 'Chats'), h('ul', {}, state.chats.map(chatItem))],
+    done.length > 0 && [
+      h('button', { type: 'button', class: `side-fold${open ? ' open' : ''}`, 'aria-expanded': String(open), onClick: () => { state.showFinished = !open; render(); } },
+        h('span', {}, 'Finished orders'), h('span', { class: 'small' }, String(done.length)), icon('chevron', 14)),
+      open && h('ul', {}, done.map(finishedItem))]);
 }
 
 const stopButton = () =>

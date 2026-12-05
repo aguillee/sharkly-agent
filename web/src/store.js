@@ -15,6 +15,7 @@ export const state = {
   editLimit: false,
   deleting: null, // id of the order about to be deleted
   chats: [], // saved conversations, latest first: { id, title, updatedAt }
+  showFinished: false, // the folded list of finished orders in the sidebar
   deletingChat: null, // id of the chat about to be deleted
   renamingChat: null, // id of the chat being renamed
   nftFolded: new Set(), // collections folded in Your NFTs

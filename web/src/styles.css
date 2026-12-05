@@ -832,7 +832,6 @@ blockquote { font-size: 15px; line-height: 23px; }
 .side-rename { width: 100%; padding: 7px 10px; border: 1px solid rgb(11 111 224 / 35%); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; font-size: 14px; outline: none; box-shadow: 0 0 0 3px rgb(23 132 242 / 14%); }
 
 .change-note { margin: 0 0 8px; }
-.side-nested > ul { padding-left: 14px; margin: 0 0 4px 10px; border-left: 1px solid rgb(234 241 242 / 14%); }
 
 /* Several NFTs in one card */
 .batch { display: grid; gap: 12px; width: min(100%, 520px); padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
@@ -869,13 +868,7 @@ blockquote { font-size: 15px; line-height: 23px; }
 .side-orders .picture { width: 26px; height: 26px; border-radius: 7px; }
 .side-order > span:first-child { font-size: 12.5px; }
 .side-order .small { font-size: 11px; line-height: 14px; }
-.side-nested > ul { margin: 0 0 2px 14px; padding-left: 6px; }
 
-.side-nested li > button:first-child:not(.side-chat) { grid-template-columns: 20px minmax(0, 1fr); padding: 3px 8px; }
-.side-nested .picture { width: 20px; height: 20px; border-radius: 5px; }
-.side-nested .side-order { display: flex; gap: 6px; align-items: baseline; }
-.side-nested .side-order > span:first-child { flex: none; font-size: 12px; }
-.side-nested .side-order > .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side .side-orders button.icon-button:not(.button) { width: 26px; height: 26px; }
 .side-end { gap: 0; padding-top: 6px; }
 .side .side-end > button:not(.button) { min-height: 30px; padding: 4px 8px; font-size: 12.5px; }
@@ -899,3 +892,15 @@ blockquote { font-size: 15px; line-height: 23px; }
   .moves .picture { grid-row: 1 / 3; }
   .moves time { grid-column: 3; grid-row: 2; }
 }
+
+/* Sidebar: orders working now, the chats, and the finished orders folded at the end. */
+.side-orders li > button.side-done:first-child { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 8px; }
+.side-done .picture { width: 20px; height: 20px; border-radius: 5px; opacity: .75; }
+.side-done .side-chat-title { font-size: 12.5px; color: var(--soft); }
+.side-done .small { font-size: 11px; white-space: nowrap; }
+.side-orders li:hover > button.side-done { padding-right: 40px; }
+.side-fold { display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 6px; padding: 8px 8px 4px; color: var(--muted); font-size: 11.5px; font-weight: 500; text-align: left; }
+.side-fold:hover { color: var(--text); }
+.side-fold .small { font-size: 11px; font-variant-numeric: tabular-nums; }
+.side-fold svg { margin-left: auto; transform: rotate(-90deg); transition: transform .15s ease; }
+.side-fold.open svg { transform: none; }
