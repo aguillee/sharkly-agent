@@ -496,13 +496,13 @@ details[open] > summary { margin-bottom: 8px; }
   --line: rgb(16 52 80 / 9%);
   --text: #0c2433;
   --soft: #3f5868;
-  --muted: #647c8b;
+  --muted: #536a78;
   --ink: #0b6fe0;
   --ink-raised: #085fc2;
   --on-ink: #0c2433;
   --on-ink-soft: #647c8b;
   --link: #0a68d0;
-  --azure: linear-gradient(180deg, #46a8ff 0%, #1784f2 45%, #0b6fe0 100%);
+  --azure: linear-gradient(180deg, #0e6ddb 0%, #0a5ec4 100%);
   --glass: rgb(255 255 255 / 70%);
   --glass-edge: inset 0 1px 0 rgb(255 255 255 / 95%), inset 0 0 0 1px rgb(255 255 255 / 55%);
   --lift: var(--glass-edge), 0 0 0 1px rgb(16 52 80 / 7%), 0 1px 2px rgb(16 52 80 / 5%), 0 10px 28px -14px rgb(16 80 140 / 22%);
@@ -542,7 +542,7 @@ h3 { font-size: 14px; line-height: 21px; }
 .button:active { transform: scale(0.97); }
 .button.primary, .icon-button.send, .side .button.primary, .phone-top .button.primary {
   background: var(--azure); color: #fff; border: 0;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 38%), inset 0 -1px 0 rgb(0 40 100 / 18%), 0 1px 2px rgb(11 80 170 / 30%), 0 8px 18px -8px rgb(11 111 224 / 60%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 1px 2px rgb(12 36 51 / 18%);
 }
 .button.primary:hover, .icon-button.send:not(:disabled):hover { background: var(--azure); filter: brightness(1.06); color: #fff; }
 .button.large { min-height: 42px; padding: 0 20px; font-size: 14px; border-radius: 13px; }
@@ -614,7 +614,7 @@ summary { font-size: 13px; }
 .compose:focus-within { box-shadow: 0 0 0 2px rgb(11 111 224 / 40%), var(--lift-high); }
 .compose textarea { font-size: 15px; line-height: 22px; }
 .compose-foot { font-size: 12px; }
-.turn.user .says { padding: 8px 14px; border-radius: 18px 18px 5px 18px; background: var(--azure); color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / 30%), 0 6px 16px -8px rgb(11 111 224 / 55%); }
+.turn.user .says { padding: 8px 14px; border-radius: 18px 18px 5px 18px; background: var(--azure); color: #fff; box-shadow: none; }
 .sale-card { grid-template-columns: 72px minmax(0, 1fr); gap: 14px; max-width: 420px; padding: 10px; border-radius: 18px; }
 .sale-card .picture { width: 72px; height: 72px; border-radius: 12px; }
 .shown .spotlight, .sent-photo { border-radius: 14px; }
