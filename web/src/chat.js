@@ -1,4 +1,5 @@
-import { approveAndConfirm, attach, confirmDraft, newChat, sellAllFromChat, sellFromChat, send, suggest } from './actions.js';
+import { approveAndConfirm, attach, confirmDraft, newChat, nftKey, sellAllFromChat, sellFromChat, send, suggest } from './actions.js';
+import { get } from './api.js';
 import { date, readable, time } from './format.js';
 import { photoSrc, pictureFiles } from './photos.js';
 import { render, state } from './store.js';
@@ -42,19 +43,30 @@ function message(m, last, index) {
 }
 
 function saleCard(sale) {
+  pictureFor(sale);
   const unlist = sale.action === 'unlist';
   const status = sale.done ? (unlist ? 'No longer for sale' : `For sale on SentX at ${hbar(sale.priceHbar)}`)
     : sale.listed ? `For sale now${sale.floor ? `, floor ${hbar(sale.floor)}` : ''}` : sale.floor ? `Floor ${hbar(sale.floor)}` : 'Not for sale yet';
-  const label = unlist ? 'Take it off sale' : `Sell it for ${hbar(sale.priceHbar)}`;
+  const label = unlist ? 'Take it off sale' : sale.listed && !sale.done ? `Change the price to ${hbar(sale.priceHbar)}` : `Sell it for ${hbar(sale.priceHbar)}`;
   return h('div', { class: 'sale-card' },
-    picture(sale.cover, '', 240),
+    picture(state.nftInfo[nftKey(sale)]?.image ?? sale.cover, '', 240),
     h('div', {},
       h('p', {}, `${sale.collection} #${sale.serial}`),
-      h('p', { class: 'small' }, status),
+      h('p', { class: 'small' }, `${status} · ${sale.token}`),
       !sale.done && (unlist || sale.priceHbar)
         ? button(label, () => sellFromChat(sale), { kind: 'primary', name: unlist ? 'unsell' : 'sell' })
         : !sale.done && h('p', { class: 'small' }, 'Tell me the price and I will prepare it'),
-      !sale.done && h('p', { class: 'small' }, 'Your wallet asks you to sign, and the NFT stays with you until someone buys it')));
+      !sale.done && h('p', { class: 'small' }, 'The NFT stays in your wallet until someone buys it')));
+}
+
+// Collections without a cover show each NFT's own picture, fetched once.
+function pictureFor(n) {
+  const key = nftKey(n);
+  if (key in state.nftInfo) return;
+  state.nftInfo[key] = null;
+  get(`/nft?token=${n.token}&serial=${n.serial}`)
+    .then((info) => { state.nftInfo[key] = info; if (state.view === 'chat') render(); })
+    .catch(() => { state.nftInfo[key] = {}; });
 }
 
 const thinking = (c) =>

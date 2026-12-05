@@ -197,13 +197,21 @@ export async function loadNfts() {
 export const sellFromChat = (sale) =>
   sellNft(sale, sale.action ?? 'list', sale.priceHbar, () => { sale.done = true; saveChat(); });
 
-/** Several sales from one message: the wallet asks for each one in turn, and it stops at the first one left unsigned. */
-export async function sellAllFromChat(sales) {
-  for (const sale of sales.filter((x) => !x.done)) {
-    await sellFromChat(sale);
-    if (!sale.done) break;
-  }
-}
+/** Several sales from one message, one after another. It stops at the first one that fails or is left unsigned. */
+export const sellAllFromChat = (sales) =>
+  act('sell', async () => {
+    const left = sales.filter((x) => !x.done && (x.action === 'unlist' || x.priceHbar));
+    for (const [i, sale] of left.entries()) {
+      state.notice = { kind: 'ok', text: `${i + 1} of ${left.length}: ${sale.collection} #${sale.serial}` };
+      render();
+      await oneSale(sale, sale.action ?? 'list', sale.priceHbar);
+      sale.done = true;
+    }
+    await saveChat();
+    const listed = left.filter((x) => x.action !== 'unlist').length;
+    state.notice = { kind: 'ok', text: listed ? `${listed} for sale on SentX. They stay in your wallet until someone buys them.` : `${left.length} no longer for sale.` };
+    state.nfts = null;
+  });
 
 export function openNft(n) {
   state.sellPrice = null;
@@ -220,16 +228,29 @@ export function openNft(n) {
   }
 }
 
+/**
+ * One listing or one unlisting. SentX does not change the price of a listed NFT, so a new
+ * price takes it off sale first. With a permission over the whole collection nothing is signed.
+ */
+async function oneSale(n, action, priceHbar) {
+  if (action === 'list' && n.listed) {
+    await oneSale(n, 'unlist');
+    n.listed = false;
+  }
+  const prepared = await post('/listings', { action, token: n.token, serial: n.serial, priceHbar });
+  let txId = null;
+  if (!prepared.skip) {
+    const { sendPrepared } = await wallet();
+    txId = await sendPrepared(walletSettings(), state.me.accountId, prepared.bytes);
+  }
+  await post(`/listings/${prepared.id}/confirm`, { txId });
+  n.listed = action === 'list';
+}
+
 /** Lists the NFT on SentX at this price, or takes it down. The wallet signs, and SentX hears once Hedera shows it. */
 export const sellNft = (n, action, priceHbar, done) =>
   act(action === 'list' ? 'sell' : 'unsell', async () => {
-    const prepared = await post('/listings', { action, token: n.token, serial: n.serial, priceHbar });
-    let txId = null;
-    if (!prepared.skip) {
-      const { sendPrepared } = await wallet();
-      txId = await sendPrepared(walletSettings(), state.me.accountId, prepared.bytes);
-    }
-    await post(`/listings/${prepared.id}/confirm`, { txId });
+    await oneSale(n, action, priceHbar);
     const name = `${n.collection} #${n.serial}`;
     state.notice = { kind: 'ok', text: action === 'list' ? `${name} is for sale on SentX at ${hbar(priceHbar)}. It stays in your wallet until someone buys it.` : `${name} is no longer for sale.` };
     done?.();
