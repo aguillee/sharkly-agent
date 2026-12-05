@@ -168,20 +168,16 @@ function thoughtTitle(m) {
 }
 
 /**
- * While Sharkly works: a thinking label and each lookup as it finishes, with its time, and
- * the one still going at the end with a live clock.
+ * While Sharkly works: one line that says it is thinking, with its clock, and each lookup
+ * below it as it finishes, with its time.
  */
-const thinking = (c) => {
-  const lastAt = c.steps.at(-1)?.at ?? c.since;
-  return h('div', { class: 'turn assistant working', role: 'status' }, avatar(true),
+const thinking = (c) =>
+  h('div', { class: 'turn assistant working', role: 'status' }, avatar(true),
     h('div', { class: 'reply' },
       h('div', { class: 'run-card' },
-        h('div', { class: 'run-head' }, thinkingDots(), h('span', { class: 'shimmer' }, c.steps.length ? 'Looking into it' : 'Thinking'),
+        h('div', { class: 'run-head' }, thinkingDots(), h('span', { class: 'shimmer' }, 'Thinking'),
           h('span', { class: 'run-time', id: 'thinking-time' }, took(Date.now() - c.since))),
-        c.steps.length > 0 && lookups(c.steps),
-        h('div', { class: 'run-live' }, h('span', { class: 'run-mark live' }), h('span', { class: 'run-name' }, c.steps.length ? 'Working it out' : 'Reading your message'),
-          h('span', { class: 'run-time', 'data-since': lastAt }, took(Date.now() - lastAt))))));
-};
+        c.steps.length > 0 && lookups(c.steps))));
 
 /**
  * When Sharkly needs one answer: the likely answers as lettered rows, the one it thinks is
