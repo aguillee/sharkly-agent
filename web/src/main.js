@@ -35,7 +35,7 @@ const panel = () => [
 ];
 
 const cover = () =>
-  landing({ settings: state.settings, collections: state.collections, notice: notice(), connect: () => button('Connect your wallet', signIn, { kind: 'primary large', name: 'connect' }) });
+  landing({ settings: state.settings, collections: state.collections, counts: state.totals, notice: notice(), connect: () => button('Connect your wallet', signIn, { kind: 'primary large', name: 'connect' }) });
 
 let talkLength = 0;
 setRender(() => {
@@ -83,6 +83,9 @@ document.addEventListener('keydown', (e) => {
 try {
   state.settings = await get('/config');
   const pictures = get('/showcase').then((r) => (state.collections = r.collections)).catch(() => {});
+  const loadTotals = () => get('/totals').then((t) => { state.totals = t; if (root.childElementCount) render(); }).catch(() => {});
+  loadTotals();
+  setInterval(loadTotals, 60_000);
   await loadPanel().catch((err) => {
     if (![401, 403].includes(err.status)) throw err;
   });

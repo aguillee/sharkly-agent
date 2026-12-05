@@ -1,8 +1,9 @@
 import { h, link } from './dom.js';
 import { hbar } from './format.js';
 import { picture } from './picture.js';
+import { totals } from './totals.js';
 
-export function landing({ settings, collections, connect, notice }) {
+export function landing({ settings, collections, connect, notice, counts }) {
   const { limits } = settings;
   const action = () => (settings.signInOpen ? connect() : h('p', { class: 'soon' }, 'Opening soon'));
   const way = (title, asked, text) => h('li', {}, h('h3', {}, title), h('p', { class: 'says' }, asked), h('p', { class: 'soft' }, text));
@@ -25,6 +26,7 @@ export function landing({ settings, collections, connect, notice }) {
         h('figure', { class: 'hero-hunt' },
           h('div', { class: 'spotlight' }, h('img', { class: 'picture', src: '/trait-example.webp', alt: 'A Hashly Dragon with its beer helmet lit' }), h('img', { class: 'veil ready', src: '/trait-shape-example.png', alt: '' })),
           h('figcaption', {}, h('p', { class: 'says' }, 'One with this helmet, up to 90 HBAR'), h('p', { class: 'small' }, '82 Hashly Dragons wear it')))),
+      totals(counts),
       collections.length > 0 && h('section', {},
         h('h2', {}, 'On sale right now'),
         h('ul', { class: 'shelf' }, collections.slice(0, 12).map((c) =>

@@ -15,7 +15,8 @@ export const state = {
   editLimit: false,
   deleting: null, // id of the order about to be deleted
   chats: [], // saved conversations, latest first: { id, title, updatedAt }
-  showFinished: false, // the folded list of finished orders in the sidebar
+  showFinished: false,
+  totals: null, // what Sharkly has done for everyone, from /totals // the folded list of finished orders in the sidebar
   renameText: null, // what the person has typed so far while renaming a chat
   deletingChat: null, // id of the chat about to be deleted
   renamingChat: null, // id of the chat being renamed

@@ -1007,3 +1007,14 @@ blockquote { font-size: 15px; line-height: 23px; }
 .compose.closed { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 12px 12px 20px; }
 .compose.closed p { display: flex; align-items: center; gap: 8px; color: var(--good); font-weight: 500; }
 .fee-note { margin-top: 10px; color: var(--muted); text-wrap: pretty; }
+
+/* Sharkly so far: real counts for everyone */
+.totals { display: grid; gap: 12px; }
+.totals ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; padding: 0; margin: 0; list-style: none; }
+.totals li { display: grid; gap: 2px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff); }
+.totals-value { font-size: 22px; font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.totals > .small { color: var(--muted); }
+.totals.compact { margin-top: 16px; gap: 6px; }
+.totals.compact li { padding: 10px 12px; }
+.totals.compact .totals-value { font-size: 17px; }
+.totals.compact ul { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; }

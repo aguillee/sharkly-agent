@@ -212,6 +212,24 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     res.set('Cache-Control', 'public, max-age=300').json({ collections: await showcase() });
   });
 
+  // Everything Sharkly has done for everyone, counted from its own database, read at most every 30 s.
+  let totalsCache = { at: 0, value: null };
+  api.get('/totals', (req, res) => {
+    if (now() - totalsCache.at > 30_000) {
+      const t = db.get(`SELECT
+        (SELECT COUNT(*) FROM users) people,
+        (SELECT COUNT(*) FROM (SELECT id FROM chats UNION SELECT chat_id FROM chat_fees)) chats,
+        (SELECT COUNT(*) FROM orders WHERE status != 'draft') orders,
+        (SELECT COUNT(*) FROM studies WHERE status = 'done') studied,
+        (SELECT COUNT(*) FROM purchases WHERE state = 'delivered') bought,
+        (SELECT COALESCE(SUM(price_tb), 0) FROM purchases WHERE state = 'delivered') spent,
+        (SELECT COUNT(*) FROM listings WHERE state = 'done') listed,
+        (SELECT COUNT(*) FROM events WHERE type IN ('nft_sent', 'nft_airdropped', 'nft_send_scheduled')) sent`);
+      totalsCache = { at: now(), value: { ...t, spentHbar: tinybarToHbar(t.spent), spent: undefined, actions: t.bought + t.listed + t.sent, simulated: config.dryRun } };
+    }
+    res.set('Cache-Control', 'public, max-age=30').json(totalsCache.value);
+  });
+
   api.use((req, res, next) => {
     if (config.signInOpen === false) throw new HttpError(403, 'Sharkly is not open yet.');
     next();

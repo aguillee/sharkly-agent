@@ -2,6 +2,7 @@ import { answerChoice, approveAndConfirm, attach, confirmDraft, newChat, nftKey,
 import { get } from './api.js';
 import { date, readable, time } from './format.js';
 import { photoSrc, pictureFiles } from './photos.js';
+import { totals } from './totals.js';
 import { render, state } from './store.js';
 import { button, coverOf, explorer, facts, foldable, h, hbar, icon, iconButton, link, lookups, picture, pulseLine, spotlight, thinkingDots, titleOf, took, understanding } from './ui.js';
 
@@ -326,6 +327,7 @@ const welcome = () => [
     h('p', { class: 'lead' }, 'Describe an NFT and the most you would pay, ask to sell one from your wallet, or ask about any collection on SentX'),
     compose(),
     feeNote(),
+    totals(state.totals, { compact: true }),
     h('ul', { class: 'examples' }, EXAMPLES.map(([title, text]) =>
       h('li', {}, h('button', { type: 'button', onClick: () => send(text) }, h('span', { class: 'small' }, title), text)))),
   ),
