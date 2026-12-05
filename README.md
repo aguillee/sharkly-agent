@@ -31,7 +31,9 @@ Entry for **ETHGlobal Agentic Markets**, Continuity Track, *Built on Hedera*.
 
 Minutes before, a first try failed because SentX had not seen the agent's new balance yet. Sharkly
 [took the 75 HBAR](https://hashscan.io/mainnet/transaction/1796394916.027678104) and [returned them](https://hashscan.io/mainnet/transaction/1796394919.321705677) three seconds later by itself.
-Since then it waits for SentX to see the balance before buying. The public site runs as a simulation with sign-in closed during the beta.
+Since then it waits for SentX to see the balance before buying.
+
+**Since 5 December 2026 anyone can use it on mainnet at [sharkly.hash-ly.com](https://sharkly.hash-ly.com)** with their own wallet. During the beta that server adds its own limits of 100 HBAR per purchase and 300 HBAR a day.
 
 ## What existed before and what is new
 
