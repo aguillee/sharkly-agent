@@ -1,4 +1,4 @@
-import { attach, confirmDraft, newChat, sellAllFromChat, sellFromChat, send, suggest } from './actions.js';
+import { approveAndConfirm, attach, confirmDraft, newChat, sellAllFromChat, sellFromChat, send, suggest } from './actions.js';
 import { date, readable, time } from './format.js';
 import { photoSrc, pictureFiles } from './photos.js';
 import { render, state } from './store.js';
@@ -12,7 +12,8 @@ const EXAMPLES = [
 ];
 
 // While Sharkly works, the whole shark swims in place. It is an animated image cut where
-// its last frame meets the first, so the loop has no seam and the chat can redraw freely.
+// its last frame meets the first, with the backdrop cut away frame by frame, so the loop
+// has no seam, sits on any background and the chat can redraw freely.
 const swimming = () => h('img', { class: 'swimming', src: '/shark-swim.webp', alt: '', width: 56, height: 28 });
 
 const avatar = (thinking) => h('span', { class: thinking ? 'avatar thinking' : 'avatar' },
@@ -72,7 +73,7 @@ function modePicker(draft) {
   return h('fieldset', { class: 'modes' },
     h('legend', {}, 'How to buy'),
     option('direct', 'Buy as soon as one fits', draft.canBuyDirectly
-      ? `The cheapest one that meets this, up to ${hbar(draft.spec.maxPriceHbar)}, without judging the price`
+      ? draft.spec.maxPriceHbar === null ? 'The cheapest one that meets this, at whatever it costs then' : `The cheapest one that meets this, up to ${hbar(draft.spec.maxPriceHbar)}, without judging the price`
       : 'This order asks for something that needs judging', !draft.canBuyDirectly),
     option('study', 'Study each one first', 'It reads real sales and buys only when the price is fair'));
 }
@@ -81,6 +82,12 @@ function draftPanel(draft) {
   const { spec } = draft;
   const { image, trait } = coverOf(spec);
   const left = state.me.allowance?.usableHbar;
+  const need = draft.costHbar;
+  const balance = state.me.allowance?.balanceHbar;
+  const short = !state.settings.dryRun && left !== undefined && need != null && left < need;
+  // Raise the allowance by what is missing, keeping what other orders already count on.
+  const raiseTo = short ? Math.ceil((state.me.allowance?.remainingHbar ?? 0) + need - left) : null;
+  const poor = short && balance != null && balance < need;
   return h('aside', { class: 'draft', 'aria-label': 'Your order', 'data-keep-scroll': 'draft' },
     spotlight(image, trait, titleOf(spec), 800),
     h('div', { class: 'draft-body' },
@@ -89,8 +96,15 @@ function draftPanel(draft) {
       facts(spec, { mode: state.composer.mode, sayMode: false }),
     ),
     h('div', { class: 'draft-action' },
-      !state.settings.dryRun && left !== undefined && left < spec.maxPriceHbar && h('p', { class: 'small warn-text' }, `Your limit has ${hbar(left)} left, so it can only buy up to that`),
-      button('Confirm and start', confirmDraft, { kind: 'primary wide', name: 'confirm' }),
+      spec.maxPriceHbar === null && h('p', { class: 'small' }, need != null
+        ? `No maximum price: it buys the cheapest one when it starts, whatever it costs then. Today that is ${hbar(need)}. Make sure that is what you want`
+        : 'No maximum price: it buys the cheapest one when it starts, whatever it costs then. Make sure that is what you want'),
+      poor
+        ? h('p', { class: 'small warn-text' }, `Your wallet has ${hbar(balance)} and this needs about ${hbar(need)}`)
+        : short && h('p', { class: 'small' }, `Your allowance has ${hbar(left)} left. The button raises it to ${hbar(raiseTo)} in your wallet first${state.me.allowance?.endsAt ? '' : ', with two signatures: the allowance and the date it ends'}`),
+      short && !poor
+        ? button(`Approve ${hbar(raiseTo)} and start`, () => approveAndConfirm(raiseTo), { kind: 'primary wide', name: 'confirm' })
+        : button('Confirm and start', confirmDraft, { kind: 'primary wide', name: 'confirm' }),
       h('p', { class: 'small' }, spec.startsAt ? `It starts ${time(spec.startsAt)} and works until ${date(spec.expiresAt)}, also with this page closed` : `It works until ${date(spec.expiresAt)}, also with this page closed`),
     ),
   );

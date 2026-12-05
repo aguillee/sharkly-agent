@@ -47,7 +47,7 @@ export function decisionChecks(d) {
   const rows = [
     [c.agentSays === 'buy', 'The agent recommends it', c.agentSays === 'buy' ? 'Yes' : 'No'],
     [c.confidencePercent >= c.minConfidence, 'It is sure enough of the value', `${c.confidencePercent} % sure, at least ${c.minConfidence} % needed`],
-    [c.priceHbar <= c.maxPriceHbar, 'Within your maximum', `${hbar(c.priceHbar)} of ${hbar(c.maxPriceHbar)}`],
+    c.maxPriceHbar === null ? [true, 'Price', `${hbar(c.priceHbar)}, no maximum`] : [c.priceHbar <= c.maxPriceHbar, 'Within your maximum', `${hbar(c.priceHbar)} of ${hbar(c.maxPriceHbar)}`],
   ];
   if (c.ceilingHbar !== null) {
     rows.push([c.priceHbar <= c.ceilingHbar, 'The price is good', `${hbar(c.priceHbar)}, and it buys up to ${hbar(c.ceilingHbar)}${c.ceilingFrom === 'middle' ? ', the middle of its estimated value' : `, its lowest value minus ${plain(c.minDiscountPercent)} %`}`]);

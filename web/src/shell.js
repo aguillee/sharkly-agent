@@ -27,7 +27,7 @@ function orderItem(o) {
   }
   return h('li', {}, h('button', { type: 'button', ...current(open), onClick: () => openOrder(o.id).catch(() => {}) },
     picture(coverOf(o.spec).image, '', 120),
-    h('span', { class: 'side-order' }, h('span', {}, titleOf(o.spec)), h('span', { class: 'small' }, h('span', { class: `status ${kind}` }, text), `, up to ${hbar(o.spec.maxPriceHbar)}`))),
+    h('span', { class: 'side-order' }, h('span', {}, titleOf(o.spec)), h('span', { class: 'small' }, h('span', { class: `status ${kind}` }, text), o.spec.maxPriceHbar === null ? ', any price' : `, up to ${hbar(o.spec.maxPriceHbar)}`))),
     iconButton('trash', `Delete ${titleOf(o.spec)}`, () => { state.deleting = o.id; render(); }));
 }
 

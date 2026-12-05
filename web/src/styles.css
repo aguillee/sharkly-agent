@@ -764,7 +764,7 @@ blockquote { font-size: 15px; line-height: 23px; }
 .avatar.thinking::after { content: none; }
 .turn.assistant.working { grid-template-columns: 56px minmax(0, 1fr); gap: 10px; }
 .avatar.thinking { width: 56px; height: 28px; }
-.avatar img.swimming { display: block; width: 56px; height: 28px; border-radius: 0; box-shadow: none; mix-blend-mode: multiply; }
+.avatar img.swimming { display: block; width: 56px; height: 28px; border-radius: 0; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .swimming { display: none; } .avatar.thinking { background: url(/sharkly-icon.png) left center / 28px no-repeat; } }
 
 /* Saved chats in the side */

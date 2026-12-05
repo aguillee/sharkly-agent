@@ -138,8 +138,10 @@ export async function signOut() {
   location.reload();
 }
 
-export const setAllowance = (amount) =>
-  act('allowance', async () => {
+export const setAllowance = (amount) => act('allowance', () => applyAllowance(amount));
+
+/** Sets the allowance in the wallet, with its end date, and waits for Hedera to show it. */
+async function applyAllowance(amount) {
     const { approveAllowance } = await wallet();
     await approveAllowance(walletSettings(), state.me.accountId, amount);
     // The mirror node takes a few seconds to show it.
@@ -153,7 +155,7 @@ export const setAllowance = (amount) =>
     state.notice = { kind: 'ok', text: amount ? `Sharkly can now spend up to ${hbar(amount)}.` : 'Permission revoked. Sharkly cannot spend anything.' };
     // A new limit with no end date gets one, in a second signature.
     if (amount && !state.me.allowance?.endsAt) await signEnd(`Sharkly can now spend up to ${hbar(amount)}.`);
-  });
+}
 
 /** Signs the scheduled transaction that sets the limit to zero, and waits for Hedera to show it. */
 async function signEnd(before = '') {
@@ -312,8 +314,16 @@ export function suggest(text) {
   field.setSelectionRange(field.value.length, field.value.length);
 }
 
-export const confirmDraft = () =>
+export const confirmDraft = () => act('confirm', startDraft);
+
+/** When the allowance is short: the wallet approves the new one (and its end date), then the order starts. */
+export const approveAndConfirm = (amount) =>
   act('confirm', async () => {
+    await applyAllowance(amount);
+    await startDraft();
+  });
+
+async function startDraft() {
     const { draft, mode, replaces } = state.composer;
     const { order } = await post(`/orders/${draft.id}/confirm`, { mode, ...(replaces ? { replaces } : {}) });
     // The chat stays saved, without the order it already turned into.
@@ -323,7 +333,7 @@ export const confirmDraft = () =>
     state.composer = emptyComposer();
     await refreshOrders();
     await openOrder(order.id);
-  });
+}
 
 export const orderAction = (order, action) =>
   act(action, async () => {

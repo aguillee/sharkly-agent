@@ -49,7 +49,9 @@ export function landing({ settings, collections, connect, notice }) {
         h('ul', { class: 'points' },
           point('It is an educational beta', 'NFTs can lose all their value, and an estimate can be wrong.'),
           point('The agent account acts for you', 'SentX sells to the account that signs, so the HBAR and the NFT pass through the agent for a few seconds before reaching you.'),
-          point('There are fixed limits', `Each purchase stops at ${hbar(limits.perPurchaseHbar)} and each wallet at ${hbar(limits.perDayHbar)} a day. Sharkly charges no fee.`),
+          limits.perPurchaseHbar
+            ? point('There are fixed limits', `Each purchase stops at ${hbar(limits.perPurchaseHbar)}${limits.perDayHbar ? ` and each wallet at ${hbar(limits.perDayHbar)} a day` : ''}. Sharkly charges no fee.`)
+            : point('Your wallet sets the limit', 'Sharkly spends only from the allowance you sign, and Hedera enforces it. Sharkly charges no fee.'),
           point('Your history is encrypted', 'The server keeps a copy of your key to write for you, so whoever runs it could technically read it.')))),
     h('footer', {}, 'Not affiliated with SentX or Hedera. Collection images belong to their creators.'));
 }

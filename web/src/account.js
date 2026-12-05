@@ -21,7 +21,7 @@ function limitSection() {
   }
   const remaining = allowance?.remainingHbar ?? 0;
   const editing = state.editLimit || (allowance && remaining === 0);
-  const input = h('input', { id: 'amount', type: 'number', min: '1', step: '1', 'aria-label': 'New limit in HBAR', value: String(remaining > 0 && remaining < 1e6 ? Math.ceil(remaining) : state.settings.limits.perPurchaseHbar), inputMode: 'numeric' });
+  const input = h('input', { id: 'amount', type: 'number', min: '1', step: '1', 'aria-label': 'New limit in HBAR', value: String(remaining > 0 && remaining < 1e6 ? Math.ceil(remaining) : state.settings.limits.perPurchaseHbar ?? 100), inputMode: 'numeric' });
   const submit = (e) => {
     e.preventDefault();
     const amount = Number(input.value);
@@ -74,7 +74,7 @@ function walletSection() {
   const { me, settings } = state;
   const balance = balanceHbar();
   return h('section', {},
-        h('div', {}, h('h2', {}, 'Your wallet'), h('p', { class: 'small' }, `Read from Hedera each time you open Sharkly. Limits of this beta: ${hbar(settings.limits.perPurchaseHbar)} per purchase and ${hbar(settings.limits.perDayHbar)} a day.`)),
+        h('div', {}, h('h2', {}, 'Your wallet'), h('p', { class: 'small' }, settings.limits.perPurchaseHbar ? `Read from Hedera each time you open Sharkly. Limits of this beta: ${hbar(settings.limits.perPurchaseHbar)} per purchase${settings.limits.perDayHbar ? ` and ${hbar(settings.limits.perDayHbar)} a day` : ''}.` : 'Read from Hedera each time you open Sharkly.')),
         h('div', {},
           h('p', { class: 'figure' }, balance === null ? 'Not available' : hbar(balance)),
           h('p', { class: 'small' }, link(explorer('account', me.accountId), me.accountId)),

@@ -20,7 +20,7 @@ function meaning(e) {
   if (!mine.length) return ['', 'Outside your orders'];
   if (e.type === 'sold') return ['mine', 'Your collection, sold to somebody'];
   if (e.type === 'delisted') return ['mine', 'Your collection, no longer for sale'];
-  return ['mine', e.priceHbar !== null && e.priceHbar <= Math.max(...mine.map((o) => o.spec.maxPriceHbar)) ? 'Your collection and your price, checked against your order' : 'Your collection, above your price'];
+  return ['mine', e.priceHbar !== null && e.priceHbar <= Math.max(...mine.map((o) => o.spec.maxPriceHbar ?? Infinity)) ? 'Your collection and your price, checked against your order' : 'Your collection, above your price'];
 }
 
 const movement = (e) => {
@@ -36,7 +36,7 @@ const movement = (e) => {
 
 export function waitingFor({ spec }) {
   const what = spec.serials?.length ? titleOf(spec) : spec.traits.length ? `${spec.collection} with ${spec.traits.map((t) => readable(t.values.join(' or '))).join(' and ')}` : `Any of ${spec.collection}`;
-  return `${what}, at ${hbar(spec.maxPriceHbar)} or less`;
+  return spec.maxPriceHbar === null ? `${what}, at any price` : `${what}, at ${hbar(spec.maxPriceHbar)} or less`;
 }
 export const marketNow = ({ market, scannedAt }) =>
   !market ? 'Looking at what is for sale'
