@@ -55,7 +55,7 @@ function limiter(max, windowMs) {
   };
 }
 
-export function createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, sends, chats, market, mirror, chain, config, bus, pictures, traitShapes, now = Date.now }) {
+export function createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, sends, chats, fees, market, mirror, chain, config, bus, pictures, traitShapes, now = Date.now }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
@@ -188,6 +188,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
       sentxMarketAccount: config.sentxMarketAccount,
       walletConnectProjectId: config.walletConnectProjectId,
       dryRun: config.dryRun,
+      chatFeeHbar: fees?.feeHbar ?? 0,
       signInOpen: config.signInOpen !== false,
       model: config.model,
       // The open topic where the agent writes every purchase it finished.
@@ -330,6 +331,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     limitRules(req.accountId);
     limitRulesTotal('all');
     spend.check(req.accountId);
+    const charged = fees ? await fees.charge(req.accountId, req.body.chatId) : 0;
 
     const result = await rules.interpret(conversation, {
       onStep: (step) => bus.emit('reading', { accountId: req.accountId, ...step }),
@@ -342,7 +344,7 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
     // Finding the shape of a trait takes a while, so it starts before the page asks for it.
     for (const p of result.photos ?? []) if (p.trait) traitShapes.get(p.trait).catch(() => {});
     const aiShare = spend.share(req.accountId);
-    if (result.status !== 'ready') return res.json({ ...result, aiShare });
+    if (result.status !== 'ready') return res.json({ ...result, aiShare, charged });
     const id = randomUUID();
     db.run(`DELETE FROM orders WHERE account_id = ? AND status = 'draft'`, req.accountId);
     db.insert('orders', {
@@ -546,7 +548,9 @@ export function createApp({ showcase, db, auth, rules, engine, watch, audit, led
   /** SentX prepares it and it is inspected here. The wallet signs it next. */
   // Saved conversations, to come back to one with the same context.
   api.get('/chats', (req, res) => res.json({ chats: chats.list(req.accountId) }));
-  api.get('/chats/:id', (req, res) => res.json(chats.get(req.accountId, req.params.id)));
+  api.get('/chats/:id', (req, res) => res.json({ ...chats.get(req.accountId, req.params.id), closed: fees?.closed(req.accountId, req.params.id) ?? false }));
+  /** Something in this chat went through: it stays to read and takes no more messages. */
+  api.post('/chats/:id/close', (req, res) => res.json(fees ? fees.close(req.accountId, req.params.id) : { closed: false }));
   api.put('/chats/:id', express.json({ limit: '9mb' }), (req, res) => res.json(chats.save(req.accountId, req.params.id, req.body ?? {})));
   api.delete('/chats/:id', (req, res) => res.json({ deleted: chats.remove(req.accountId, req.params.id) }));
   api.patch('/chats/:id', (req, res) => res.json(chats.rename(req.accountId, req.params.id, req.body?.title)));

@@ -14,6 +14,7 @@ import { openDb } from './db.js';
 import { createEngine } from './engine.js';
 import { createLedger } from './ledger.js';
 import { createChats } from './chats.js';
+import { createChatFees } from './fees.js';
 import { createListings } from './listings.js';
 import { createLlm } from './llm.js';
 import { createMarket } from './market.js';
@@ -69,8 +70,9 @@ const showcase = createShowcase({ market, mirror });
 const listings = createListings({ db, sentx, mirror, market, audit, config });
 const sends = createSends({ mirror, audit });
 const chats = createChats({ db });
+const fees = createChatFees({ db, chain, mirror, audit, config });
 chats.linkOrders();
-const app = createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, sends, chats, market, mirror, chain, config, bus, pictures, traitShapes });
+const app = createApp({ showcase, db, auth, rules, engine, watch, audit, ledger, listings, sends, chats, fees, market, mirror, chain, config, bus, pictures, traitShapes });
 
 const server = app.listen(config.port, config.host, () => {
   const mode = config.dryRun ? 'DRY RUN, no transaction is sent' : `LIVE on ${config.network}`;
