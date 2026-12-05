@@ -96,7 +96,7 @@ function saleBatch(sales, index) {
       !done && !unlist && 'They stay in your wallet until someone buys them'.replace('They stay', single ? 'It stays' : 'They stay').replace('buys them', single ? 'buys it' : 'buys them'),
       !done && relist > 0 && `${plural(relist, 'is')} already for sale and gets the new price`.replace(/^(\d+) iss?/, (_, n) => `${n} ${n === '1' ? 'is' : 'are'}`),
       missing > 0 && `${missing} without a price yet: tell me one`,
-      !done && open.length > 1 && 'One signature for the collection, or none if SentX can already list it',
+      !done && open.length > 1 && `You sign each one in your wallet, ${open.length} signatures`,
     ],
     action: open.length > 0 && button(
       unlist ? (open.length > 1 ? `Take all ${open.length} off sale` : 'Take it off sale') : open.length > 1 ? `Sell all ${open.length}` : `Sell it for ${hbar(open[0].priceHbar)}`,

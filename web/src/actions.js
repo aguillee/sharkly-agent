@@ -242,20 +242,8 @@ export const sellFromChat = (sale) =>
 export const sellAllFromChat = (sales) =>
   act('sell', async () => {
     const left = sales.filter((x) => !x.done && (x.action === 'unlist' || x.priceHbar));
-    // Several of one collection that SentX cannot move yet: one signature for the collection.
-    const tokens = [...new Set(left.filter((x) => x.action !== 'unlist' && !x.collectionApproved).map((x) => x.token))]
-      .filter((t) => left.filter((x) => x.token === t && x.action !== 'unlist').length > 1);
-    for (const token of tokens) {
-      const name = left.find((x) => x.token === token).collection;
-      state.notice = { kind: 'ok', text: `Sign once in your wallet so SentX can list your ${name}, instead of once for each one` };
-      render();
-      const { approveCollection } = await wallet();
-      await approveCollection(walletSettings(), state.me.accountId, token);
-      for (let i = 0; i < 15 && !(await get(`/collection-approved?token=${token}`)).approved; i++) await new Promise((r) => setTimeout(r, 2000));
-      for (const x of left) if (x.token === token) x.collectionApproved = true;
-    }
     for (const [i, sale] of left.entries()) {
-      state.notice = { kind: 'ok', text: `${i + 1} of ${left.length}: ${sale.collection} #${sale.serial}` };
+      state.notice = { kind: 'ok', text: `${i + 1} of ${left.length}: sign ${sale.collection} #${sale.serial} in your wallet` };
       render();
       await oneSale(sale, sale.action ?? 'list', sale.priceHbar);
       sale.done = true;
@@ -342,7 +330,7 @@ export function openNft(n) {
 
 /**
  * One listing or one unlisting. SentX does not change the price of a listed NFT, so a new
- * price takes it off sale first. With a permission over the whole collection nothing is signed.
+ * price takes it off sale first. Each one is signed in the wallet.
  */
 async function oneSale(n, action, priceHbar) {
   if (action === 'list' && n.listed) {
@@ -350,14 +338,7 @@ async function oneSale(n, action, priceHbar) {
     n.listed = false;
   }
   const prepared = await post('/listings', { action, token: n.token, serial: n.serial, priceHbar });
-  // The collection is already approved for SentX: first without a signature, which saves its fee.
-  if (!prepared.skip && prepared.approvedForAll) {
-    const tried = await post(`/listings/${prepared.id}/confirm`, { txId: null });
-    if (!tried.needsSignature) {
-      n.listed = action === 'list';
-      return;
-    }
-  }
+  // Every listing is signed in the wallet, so SentX always sees the transaction it expects.
   let txId = null;
   if (!prepared.skip) {
     const { sendPrepared } = await wallet();
