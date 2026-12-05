@@ -14,6 +14,8 @@ export const state = {
   checking: false,
   editLimit: false,
   deleting: null, // id of the order about to be deleted
+  chats: [], // saved conversations, latest first: { id, title, updatedAt }
+  deletingChat: null, // id of the chat about to be deleted
   nftFolded: new Set(), // collections folded in Your NFTs
   nftQuery: '', // what the person typed in the search of Your NFTs
   nfts: null, // what is in the wallet, in collections that trade on SentX
@@ -26,6 +28,7 @@ export const state = {
 };
 
 export const emptyComposer = (replaces = null, text = '') => ({
+  chatId: null, // the saved chat this conversation belongs to
   conversation: [], // { role, text, images?, photos?, steps?, reasoning? }
   draft: null,
   mode: null, // who decides in the draft: direct or study

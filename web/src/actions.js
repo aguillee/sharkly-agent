@@ -1,4 +1,4 @@
-import { get, post } from './api.js';
+import { del, get, post, put } from './api.js';
 import { hbar, nftName } from './format.js';
 import { readPhoto } from './photos.js';
 import { emptyComposer, render, state } from './store.js';
@@ -57,8 +57,57 @@ export async function openOrder(id) {
 
 export function newChat(replaces = null, text = '') {
   state.composer = emptyComposer(replaces, text);
+  remember(null);
   go('chat');
 }
+
+// ── Saved chats ──────────────────────────────────────────────────
+
+const LAST_CHAT = 'sharkly-last-chat';
+function remember(id) {
+  try {
+    if (id) localStorage.setItem(LAST_CHAT, id);
+    else localStorage.removeItem(LAST_CHAT);
+  } catch {}
+}
+
+const refreshChats = async () => (state.chats = (await get('/chats')).chats);
+
+/** Keeps the conversation in the person's account after each answer. */
+async function saveChat() {
+  const c = state.composer;
+  if (!c.conversation.length) return;
+  c.chatId ??= crypto.randomUUID();
+  const kept = await put(`/chats/${c.chatId}`, { conversation: c.conversation, draft: c.draft ? { order: c.draft, mode: c.mode } : null }).catch(() => null);
+  if (!kept) return;
+  remember(c.chatId);
+  state.chats = [{ id: kept.id, title: kept.title, updatedAt: new Date().toISOString() }, ...state.chats.filter((x) => x.id !== kept.id)];
+}
+
+/** Opens a saved chat where it was left, with the same context for Sharkly. */
+export async function openChat(id, { quiet = false } = {}) {
+  try {
+    const chat = await get(`/chats/${id}`);
+    state.composer = { ...emptyComposer(), chatId: chat.id, conversation: chat.conversation, draft: chat.draft?.order ?? null, mode: chat.draft?.mode ?? null };
+    remember(chat.id);
+    if (!quiet) go('chat');
+  } catch (err) {
+    remember(null);
+    if (!quiet) {
+      state.notice = { kind: 'error', text: err.message };
+      await refreshChats().catch(() => {});
+      render();
+    }
+  }
+}
+
+export const deleteChat = (id) =>
+  act('delete-chat', async () => {
+    await del(`/chats/${id}`);
+    state.deletingChat = null;
+    state.chats = state.chats.filter((x) => x.id !== id);
+    if (state.composer.chatId === id) newChat();
+  });
 
 export function openDialog(id) {
   state.study = id;
@@ -143,7 +192,7 @@ export async function loadNfts() {
 
 /** Signs the sale the chat proposed without leaving the chat, and remembers on the message that it is done. */
 export const sellFromChat = (sale) =>
-  sellNft(sale, sale.action ?? 'list', sale.priceHbar, () => { sale.done = true; });
+  sellNft(sale, sale.action ?? 'list', sale.priceHbar, () => { sale.done = true; saveChat(); });
 
 export function openNft(n) {
   state.sellPrice = null;
@@ -234,6 +283,7 @@ export async function send(text) {
     c.conversation.push({ role: 'assistant', text: result.message, photos: result.photos ?? [], steps: result.steps ?? [], reasoning: result.reasoning ?? [], sale: result.status === 'sell' ? result.sale : null });
     c.draft = result.status === 'ready' ? result.order : null;
     c.mode = c.draft?.spec.mode ?? null;
+    await saveChat();
   } catch (err) {
     c.conversation.pop();
     Object.assign(c, { error: err.message, text, photos: images });
@@ -256,6 +306,10 @@ export const confirmDraft = () =>
   act('confirm', async () => {
     const { draft, mode, replaces } = state.composer;
     const { order } = await post(`/orders/${draft.id}/confirm`, { mode, ...(replaces ? { replaces } : {}) });
+    // The chat stays saved, without the order it already turned into.
+    state.composer.draft = null;
+    await saveChat();
+    remember(null);
     state.composer = emptyComposer();
     await refreshOrders();
     await openOrder(order.id);
@@ -287,8 +341,11 @@ async function refreshDetail() {
 }
 
 export async function loadPanel() {
-  await Promise.all([refreshMe(), refreshOrders(), refreshWatch()]);
+  await Promise.all([refreshMe(), refreshOrders(), refreshWatch(), refreshChats().catch(() => {})]);
   state.composer ??= emptyComposer();
+  let last = null;
+  try { last = localStorage.getItem(LAST_CHAT); } catch {}
+  if (last && !state.composer.conversation.length) await openChat(last, { quiet: true });
   const open = state.orders.find((o) => o.status === 'active');
   if (open) {
     state.detail = await get(`/orders/${open.id}`);

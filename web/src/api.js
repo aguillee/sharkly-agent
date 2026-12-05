@@ -5,11 +5,11 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, body) {
+async function request(path, body, method = body === undefined ? 'GET' : 'POST') {
   let res;
   try {
     res = await fetch(`/api${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
+      method,
       headers: body === undefined ? {} : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -23,3 +23,5 @@ async function request(path, body) {
 
 export const get = (path) => request(path);
 export const post = (path, body = {}) => request(path, body);
+export const put = (path, body = {}) => request(path, body, 'PUT');
+export const del = (path) => request(path, undefined, 'DELETE');

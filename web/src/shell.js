@@ -1,4 +1,4 @@
-import { deleteOrder, go, newChat, openOrder, pulse, startAgain, stopEverything } from './actions.js';
+import { deleteChat, deleteOrder, go, newChat, openChat, openOrder, pulse, startAgain, stopEverything } from './actions.js';
 import { balanceHbar, limitText } from './account.js';
 import { dayBars } from './live.js';
 import { statusOf } from './order.js';
@@ -34,6 +34,29 @@ function orderItem(o) {
 export const orderNav = () =>
   state.orders.length > 0 && h('nav', { class: 'side-orders', 'aria-label': 'Your orders', 'data-keep-scroll': 'orders' }, h('ul', {}, state.orders.map(orderItem)));
 
+const when = (iso) => {
+  const d = new Date(iso);
+  const today = new Date().toDateString() === d.toDateString();
+  return today ? d.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('en', { day: 'numeric', month: 'short' });
+};
+
+function chatItem(c) {
+  const open = state.view === 'chat' && state.composer.chatId === c.id;
+  if (state.deletingChat === c.id) {
+    return h('li', { class: 'deleting' }, h('p', {}, 'Delete this chat?'),
+      h('div', { class: 'row' }, button('Delete', () => deleteChat(c.id), { kind: 'stop', name: 'delete-chat' }), button('Keep', () => { state.deletingChat = null; render(); }, { kind: 'quiet' })));
+  }
+  return h('li', {}, h('button', { type: 'button', class: `side-chat${open ? ' selected' : ''}`, 'aria-current': open ? 'page' : null, onClick: () => openChat(c.id) },
+    h('span', { class: 'side-chat-title' }, c.title), h('span', { class: 'small' }, when(c.updatedAt))),
+    iconButton('trash', `Delete ${c.title}`, () => { state.deletingChat = c.id; render(); }));
+}
+
+/** Orders and saved chats share the middle of the side, each under its own name. */
+const sideLists = () =>
+  (state.orders.length > 0 || state.chats.length > 0) && h('nav', { class: 'side-orders', 'aria-label': 'Your orders and chats', 'data-keep-scroll': 'orders' },
+    state.orders.length > 0 && [h('p', { class: 'side-label small' }, 'Orders'), h('ul', {}, state.orders.map(orderItem))],
+    state.chats.length > 0 && [h('p', { class: 'side-label small' }, 'Chats'), h('ul', {}, state.chats.map(chatItem))]);
+
 const stopButton = () =>
   state.me.stopped ? button('Start again', startAgain, { kind: 'primary', name: 'start', iconName: 'play' }) : button('Stop everything', stopEverything, { kind: 'stop', name: 'stop', iconName: 'stop' });
 
@@ -46,9 +69,9 @@ export function sidebar() {
       h('span', { class: 'watch-line' }, h('span', { class: 'pulse-dot' }), h('span', { 'data-pulse-text': '' })),
       dayBars(state.watch.hours, { labels: false }),
       h('span', { class: 'small' }, h('span', { 'data-count': 'checks' }), ' checks in 24 hours')),
-    h('button', { type: 'button', class: `side-new ${view === 'chat' ? 'selected' : ''}`, onClick: () => (chatting || view !== 'chat' ? (chatting && view === 'chat' ? newChat() : go('chat')) : go('chat')) },
+    h('button', { type: 'button', class: `side-new ${view === 'chat' && !state.composer.chatId ? 'selected' : ''}`, onClick: () => (chatting || view !== 'chat' ? (chatting && view === 'chat' ? newChat() : go('chat')) : go('chat')) },
       icon('chat'), view !== 'chat' && state.composer.conversation.length ? 'Back to the chat' : 'New chat'),
-    orderNav(),
+    sideLists(),
     h('div', { class: 'side-end' },
       h('button', { type: 'button', ...current(view === 'nfts'), onClick: () => go('nfts') }, icon('image'), h('span', { class: 'side-order' }, h('span', {}, 'Your NFTs'), h('span', { class: 'small' }, 'See them and sell them'))),
       h('button', { type: 'button', ...current(view === 'account'), onClick: () => go('account') }, icon('wallet'), h('span', { class: 'side-order' }, h('span', {}, 'Wallet and limit'), h('span', { class: 'small' }, walletLine()))),

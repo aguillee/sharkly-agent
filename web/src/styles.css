@@ -778,3 +778,10 @@ blockquote { font-size: 15px; line-height: 23px; }
 }
 @keyframes swell { from { transform: translateX(0); } to { transform: translateX(9.4px); } }
 @media (prefers-reduced-motion: reduce) { .sailing .fin, .sailing .wave { animation: none; } }
+
+/* Saved chats in the side */
+.side-label { padding: 10px 8px 4px; font-weight: 500; }
+.side-orders .side-label:first-child { padding-top: 4px; }
+.side-orders li > button.side-chat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 7px 8px; }
+.side-chat-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.side-orders li:hover > button.side-chat { padding-right: 40px; }
