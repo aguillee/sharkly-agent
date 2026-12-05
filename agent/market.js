@@ -21,7 +21,7 @@ export function normalizeEvent(e) {
     token: e.token,
     serial: Number(e.serialId),
     name: e.nftName ?? null,
-    priceTinybar: e.price === null || !isHbar(e) ? null : hbarToTinybar(e.price),
+    priceTinybar: e.price == null || !isHbar(e) ? null : hbarToTinybar(e.price),
     seller: e.sellerAddress ?? null,
     at: Number(e.eventDateUnix),
   };
